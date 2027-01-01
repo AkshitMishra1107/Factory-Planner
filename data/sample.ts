@@ -6,8 +6,7 @@ export function makeFloor(width = 24000, depth = 16000): Floor {
   return { id: 'ground', name: 'Ground floor', elevation: 0, height: 4000, corners,
     walls: corners.map((p, i) => ({ id: `wall-${i}`, a: p.id, b: corners[(i + 1) % 4].id, thickness: 230, height: 4000, inner: false })),
     measurements: corners.map((p, i) => ({ id: `measure-${i}`, from: p.id, to: corners[(i + 1) % 4].id, parts: [i % 2 === 0 ? width : depth] })),
-    openings: [{ id: 'entry', wallId: 'wall-2', kind: 'shutter', offset: 10000, width: 3000, height: 3000, sill: 0, swing: 'none', openablePercent: 100, isExit: true }],
-    columns: [6000,12000,18000].flatMap(x => [0,15600].map(y => ({ id: `column-${x}-${y}`, x, y, shape: 'rect' as const, width: 400, depth: 400, angle: 0 }))), stairs: [],
+    openings: [], columns: [], stairs: [],
   }
 }
 export function createProject(name = 'Untitled factory', width = 24000, depth = 16000): Project {
@@ -20,6 +19,8 @@ export function createProject(name = 'Untitled factory', width = 24000, depth = 
 }
 export function sampleProject(): Project {
   const project = createProject('Precision Works')
+  project.buildings[0].floors[0].openings = [{ id: 'entry', wallId: 'wall-2', kind: 'shutter', offset: 7000, width: 3000, height: 3000, sill: 0, swing: 'none', openablePercent: 100, isExit: true }]
+  project.buildings[0].floors[0].columns = [6000,12000,18000].flatMap(x => [0,15600].map(y => ({ id: `column-${x}-${y}`, x, y, shape: 'rect' as const, width: 400, depth: 400, angle: 0 })))
   const layout = project.options[0].layouts.ground
   const add = (id: string, preset: string, label: string, x: number, y: number, angle = 0, status: Item['status'] = 'existing') => {
     layout.items.push({ id, typeId: preset, label, x, y, z: 0, angle, anchors: [], status, locked: false })
@@ -34,9 +35,9 @@ export function sampleProject(): Project {
   add('bench-1','builtin-4-2','Assembly 01',13000,6000)
   add('rack-1','builtin-1-0','Raw materials',19700,2000)
   add('rack-2','builtin-1-0','Finished goods',19700,5500)
-  add('pack-1','builtin-0-13','Packing 01',19000,11000,0,'new')
-  add('compressor','builtin-0-6','Compressor',2000,12200)
-  add('panel','builtin-2-0','Main panel',500,10300)
+  add('pack-1','builtin-0-13','Packing 01',19000,12000,0,'new')
+  add('compressor','builtin-0-6','Compressor',2500,13000)
+  add('panel','builtin-2-0','Main panel',900,12000)
   layout.areas = [
     { id: 'production', name: 'Machining', outline: [{ x: 700, y: 1000 }, { x: 10700, y: 1000 }, { x: 10700, y: 8400 }, { x: 700, y: 8400 }], tags: [], isRoom: false },
     { id: 'assembly', name: 'Fabrication & assembly', outline: [{ x: 11700, y: 1000 }, { x: 17700, y: 1000 }, { x: 17700, y: 8400 }, { x: 11700, y: 8400 }], tags: [], isRoom: false },

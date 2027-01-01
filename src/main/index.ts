@@ -5,6 +5,7 @@ import { decodeProject } from '../core/files'
 let win: BrowserWindow | null = null
 let currentPath: string | null = null
 let dirty = false
+if(process.env.FACTORY_TEST==='1'&&process.env.FACTORY_TEST_DATA)app.setPath('userData',process.env.FACTORY_TEST_DATA)
 const recoveryPath = () => join(app.getPath('userData'), 'recovery.factory')
 async function atomicWrite(path: string, bytes: Uint8Array): Promise<void> {
   const temporary = `${path}.tmp`
@@ -54,9 +55,9 @@ function registerFiles(): void {
 }
 function createWindow(): void {
   win = new BrowserWindow({ width: 1540, height: 960, minWidth: 1280, minHeight: 720, show: false, backgroundColor: '#f3f5f8', autoHideMenuBar: true,
-    webPreferences: { preload: join(import.meta.dirname, '../preload/index.js'), contextIsolation: true, sandbox: true, nodeIntegration: false } })
+    webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false } })
   win.setMenu(null)
-  win.once('ready-to-show', () => win?.show())
+  win.once('ready-to-show', () => { if(process.env.FACTORY_TEST!=='1')win?.show() })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (event, url) => { if (url !== win?.webContents.getURL()) event.preventDefault() })
   win.on('close', event => {

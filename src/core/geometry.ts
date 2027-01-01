@@ -9,9 +9,12 @@ export function segmentsCross(a: Point, b: Point, c: Point, d: Point): boolean {
   return cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0
 }
 export function isSimplePolygon(points: Point[]): boolean {
-  if (points.length < 3 || Math.abs(signedArea(points)) < 1) return false
+  if (points.length < 3 || points.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y)) || Math.abs(signedArea(points)) < 1) return false
   for (let i = 0; i < points.length; i++) {
     if (distance(points[i], points[(i + 1) % points.length]) < 1) return false
+    const previous = points[(i - 1 + points.length) % points.length], current = points[i], next = points[(i + 1) % points.length]
+    // Collinear continuation is fine; doubling back along an adjacent wall is not.
+    if (Math.abs(cross(previous, current, next)) < .01 && (previous.x - current.x) * (next.x - current.x) + (previous.y - current.y) * (next.y - current.y) > 0) return false
     for (let j = i + 1; j < points.length; j++) {
       if (j === i + 1 || (i === 0 && j === points.length - 1)) continue
       if (segmentsIntersect(points[i], points[(i + 1) % points.length], points[j], points[(j + 1) % points.length])) return false
@@ -51,10 +54,21 @@ export function polygonsOverlap(a: Point[], b: Point[]): boolean {
   return true
 }
 export function footprintInside(outline: Point[], boundary: Point[]): boolean {
-  if (!outline.every(p => pointInPolygon(p, boundary))) return false
+  if (!outline.length || boundary.length < 3 || !outline.every(p => pointInPolygon(p, boundary))) return false
   // Corner containment alone misses footprints crossing the notch of a concave shed.
   for (let i = 0; i < outline.length; i++) for (let j = 0; j < boundary.length; j++) {
     if (segmentsCross(outline[i], outline[(i + 1) % outline.length], boundary[j], boundary[(j + 1) % boundary.length])) return false
+  }
+  // A footprint edge can pass exactly through two concave corners without a strict
+  // crossing. Split it at boundary vertices and test every intervening interval.
+  for (let i = 0; i < outline.length; i++) {
+    const a = outline[i], b = outline[(i + 1) % outline.length], dx = b.x - a.x, dy = b.y - a.y, lengthSquared = dx * dx + dy * dy
+    if (!lengthSquared) continue
+    const cuts = [0, 1, ...boundary.filter(p => onSegment(p, a, b)).map(p => ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSquared)].sort((x, y) => x - y)
+    for (let j = 1; j < cuts.length; j++) {
+      const t = (cuts[j - 1] + cuts[j]) / 2
+      if (!pointInPolygon({ x: a.x + dx * t, y: a.y + dy * t }, boundary)) return false
+    }
   }
   return true
 }

@@ -1,6 +1,6 @@
 import { produce } from 'immer'
 import type { Area, Floor, Item, Note, ObjectType, Path, Project } from './model'
-import { footprintInside, itemOutline } from './geometry'
+import { distance, footprintInside, isSimplePolygon, itemOutline } from './geometry'
 export type Command =
   | { type: 'add-item'; floorId: string; item: Item }
   | { type: 'update-item'; floorId: string; id: string; patch: Partial<Item> }
@@ -40,28 +40,63 @@ export function applyCommand(project: Project, command: Command): Project {
         if (layout) layout.items = layout.items.filter(i => i.id !== command.id); break
       }
       case 'set-floor': {
+        const current = project.buildings.flatMap(b => b.floors).find(f => f.id === command.floor.id)
+        if (!current) throw new Error('The floor to edit is missing.')
+        validateFloor(command.floor)
+        for (const option of project.options) for (const item of option.layouts[command.floor.id]?.items ?? []) {
+          const type = project.types.find(t => t.id === item.typeId)
+          if (!type || !footprintInside(itemOutline(item, type), command.floor.corners)) throw new Error(`${item.label} would be outside the building in ${option.name}. Move it before changing the outline.`)
+          if (item.anchors.length) throw new Error('This build cannot recalculate anchored machines. Remove the anchors before changing the building.')
+        }
         for (const b of draft.buildings) {
           const index = b.floors.findIndex(f => f.id === command.floor.id)
           if (index !== -1) b.floors[index] = command.floor
         }
         break
       }
-      case 'rename': draft.name = command.name; draft.info.factoryName = command.name; break
+      case 'rename': {
+        if (!command.name.trim() || command.name.length > 200) throw new Error('Enter a project name between 1 and 200 characters.')
+        draft.name = command.name.trim(); draft.info.factoryName = command.name.trim(); break
+      }
       case 'set-unit': draft.unit = command.unit; break
       case 'put-type': {
-        if (command.object.length <= 0 || command.object.width <= 0) throw new Error('Machine sizes must be greater than zero.')
+        validateType(command.object)
+        for (const option of project.options) for (const building of project.buildings) for (const floor of building.floors) {
+          for (const item of option.layouts[floor.id]?.items ?? []) if (item.typeId === command.object.id && !footprintInside(itemOutline(item, command.object), floor.corners)) throw new Error(`The new size would put ${item.label} outside the building. Move it before changing the card.`)
+        }
         const i = draft.types.findIndex(t => t.id === command.object.id)
         if (i < 0) draft.types.push(command.object); else draft.types[i] = command.object
         break
       }
       case 'duplicate-option': {
+        if (draft.options.some(o => o.id === command.id)) throw new Error('A plan option with that identifier already exists.')
+        if (!command.name.trim()) throw new Error('Enter a name for this option.')
         const current = draft.options.find(o => o.id === draft.activeOptionId)!
         draft.options.push({ ...JSON.parse(JSON.stringify(current)), id: command.id, name: command.name }); draft.activeOptionId = command.id; break
       }
-      case 'activate-option': if (draft.options.some(o => o.id === command.id)) draft.activeOptionId = command.id; break
-      case 'add-area': layout?.areas.push(command.area); break
-      case 'add-path': layout?.paths.push(command.path); break
-      case 'add-note': layout?.notes.push(command.note); break
+      case 'activate-option': {
+        if (!draft.options.some(o => o.id === command.id)) throw new Error('Plan option not found.')
+        draft.activeOptionId = command.id; break
+      }
+      case 'add-area': {
+        if (!layout) throw new Error('Choose a floor first.')
+        if (!isSimplePolygon(command.area.outline)) throw new Error('Draw an area without crossing its edges.')
+        if (!command.area.name.trim()) throw new Error('Enter a name for this area.')
+        if (layout.areas.some(a => a.id === command.area.id)) throw new Error('This area is already on the plan.')
+        layout.areas.push(command.area); break
+      }
+      case 'add-path': {
+        if (!layout) throw new Error('Choose a floor first.')
+        if (command.path.points.length < 2 || command.path.points.some(p => ![p.x,p.y,p.z].every(Number.isFinite)) || !Number.isFinite(command.path.width) || command.path.width < 0) throw new Error('A path needs two valid points and a non-negative width.')
+        if (layout.paths.some(p => p.id === command.path.id)) throw new Error('This path is already on the plan.')
+        layout.paths.push(command.path); break
+      }
+      case 'add-note': {
+        if (!layout) throw new Error('Choose a floor first.')
+        if (![command.note.x,command.note.y].every(Number.isFinite) || !command.note.text.trim()) throw new Error('Enter a note and a valid position.')
+        if (layout.notes.some(n => n.id === command.note.id)) throw new Error('This note is already on the plan.')
+        layout.notes.push(command.note); break
+      }
       case 'revision': draft.revisions.push({ number: draft.revisions.length + 1, date: command.date, note: command.note, snapshotAssetId: '' }); break
     }
   })
@@ -70,6 +105,32 @@ function validatePlacement(project: Project, floorId: string, item: Item): void 
   const floor = project.buildings.flatMap(b => b.floors).find(f => f.id === floorId)
   const type = project.types.find(t => t.id === item.typeId)
   if (!floor || !type) throw new Error('The floor or machine card is missing.')
+  validateType(type)
+  if (item.label.length > 200) throw new Error('Machine labels must be 200 characters or fewer.')
   if (![item.x,item.y,item.angle,item.z].every(Number.isFinite)) throw new Error('Enter valid machine coordinates.')
   if (!footprintInside(itemOutline(item, type), floor.corners)) throw new Error('Keep the machine inside the building.')
+}
+function validateType(type: ObjectType): void {
+  if(type.outline?.length)throw new Error('Custom machine footprints are not supported in this preview. Use a rectangular machine card.')
+  if (![type.length,type.width].every(v => Number.isFinite(v) && v > 0) || (type.height !== undefined && (!Number.isFinite(type.height) || type.height < 0))) throw new Error('Machine sizes must be valid numbers greater than zero.')
+  if (Object.values(type.space).some(v => !Number.isFinite(v) || v < 0)) throw new Error('Working-space distances must be non-negative numbers.')
+  if (!type.name.trim() || type.name.length > 200) throw new Error('Enter a machine name between 1 and 200 characters.')
+}
+export function validateFloor(floor: Floor): void {
+  if (!isSimplePolygon(floor.corners)) throw new Error('The building outline must close without crossing or retracing walls.')
+  if (!Number.isFinite(floor.height) || floor.height <= 0) throw new Error('Floor height must be greater than zero.')
+  const corners = new Map(floor.corners.map(c => [c.id,c])), wallIds = new Set<string>()
+  if (corners.size !== floor.corners.length) throw new Error('Every corner needs a different identifier.')
+  for (const wall of floor.walls) {
+    if (wallIds.has(wall.id) || !corners.has(wall.a) || !corners.has(wall.b) || wall.a === wall.b) throw new Error('A wall has a missing or repeated corner.')
+    if (![wall.thickness,wall.height].every(v => Number.isFinite(v) && v > 0)) throw new Error('Wall sizes must be greater than zero.')
+    wallIds.add(wall.id)
+  }
+  const walls = new Map(floor.walls.map(w => [w.id,w]))
+  for (const opening of floor.openings) {
+    const wall = walls.get(opening.wallId)
+    if (!wall) throw new Error('An opening refers to a missing wall.')
+    const length = distance(corners.get(wall.a)!,corners.get(wall.b)!)
+    if (![opening.offset,opening.width,opening.height,opening.sill].every(Number.isFinite) || opening.offset < 0 || opening.width <= 0 || opening.height <= 0 || opening.sill < 0 || opening.offset + opening.width > length + .01 || opening.sill + opening.height > wall.height + .01) throw new Error('A door or window does not fit its wall. Check its offset, width and height.')
+  }
 }
