@@ -2,7 +2,8 @@ Factory Planner includes the unmodified occt-import-js 0.0.23 JavaScript and
 WebAssembly runtime, loaded as separate local resources for STEP import.
 
 occt-import-js is licensed under LGPL-2.1. Its corresponding source is available
-at https://github.com/kovacsv/occt-import-js/tree/0.0.23 and via the npm package
+at https://github.com/kovacsv/occt-import-js/tree/c2148e54b456b571238d35cac037d304053d64b2
+and via the npm package
 https://www.npmjs.com/package/occt-import-js/v/0.0.23.
 
 Open CASCADE Technology is included in the WebAssembly runtime. Its source and
