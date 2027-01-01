@@ -1,0 +1,65 @@
+import type { Item, ObjectType, Point } from './model'
+export const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y)
+export function signedArea(points: Point[]): number {
+  return points.reduce((sum, p, i) => { const q = points[(i + 1) % points.length]; return sum + p.x * q.y - q.x * p.y }, 0) / 2
+}
+export const areaM2 = (points: Point[]): number => Math.abs(signedArea(points)) / 1e6
+const cross = (a: Point, b: Point, c: Point): number => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+export function segmentsCross(a: Point, b: Point, c: Point, d: Point): boolean {
+  return cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0
+}
+export function isSimplePolygon(points: Point[]): boolean {
+  if (points.length < 3 || Math.abs(signedArea(points)) < 1) return false
+  for (let i = 0; i < points.length; i++) {
+    if (distance(points[i], points[(i + 1) % points.length]) < 1) return false
+    for (let j = i + 1; j < points.length; j++) {
+      if (j === i + 1 || (i === 0 && j === points.length - 1)) continue
+      if (segmentsIntersect(points[i], points[(i + 1) % points.length], points[j], points[(j + 1) % points.length])) return false
+    }
+  }
+  return true
+}
+function onSegment(p: Point, a: Point, b: Point): boolean {
+  return Math.abs(cross(a, b, p)) < 0.01 && p.x >= Math.min(a.x, b.x) - .01 && p.x <= Math.max(a.x, b.x) + .01 && p.y >= Math.min(a.y, b.y) - .01 && p.y <= Math.max(a.y, b.y) + .01
+}
+function segmentsIntersect(a: Point, b: Point, c: Point, d: Point): boolean {
+  return segmentsCross(a, b, c, d) || onSegment(a, c, d) || onSegment(b, c, d) || onSegment(c, a, b) || onSegment(d, a, b)
+}
+export function pointInPolygon(p: Point, polygon: Point[]): boolean {
+  let inside = false
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i], b = polygon[j]
+    if (onSegment(p, a, b)) return true
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside
+  }
+  return inside
+}
+export function itemOutline(item: Item, type: ObjectType, space = false): Point[] {
+  const left = space ? type.space.left : 0, right = space ? type.space.right : 0
+  const back = space ? type.space.back : 0, front = space ? type.space.front : 0
+  const angle = item.angle * Math.PI / 180, c = Math.cos(angle), s = Math.sin(angle)
+  return [{ x: -left, y: -back }, { x: type.length + right, y: -back }, { x: type.length + right, y: type.width + front }, { x: -left, y: type.width + front }]
+    .map(p => ({ x: item.x + p.x * c - p.y * s, y: item.y + p.x * s + p.y * c }))
+}
+/** Separating-axis test for convex footprints. Edge contact is not overlap. */
+export function polygonsOverlap(a: Point[], b: Point[]): boolean {
+  for (const polygon of [a, b]) for (let i = 0; i < polygon.length; i++) {
+    const p = polygon[i], q = polygon[(i + 1) % polygon.length], axis = { x: -(q.y - p.y), y: q.x - p.x }
+    const pa = a.map(v => v.x * axis.x + v.y * axis.y), pb = b.map(v => v.x * axis.x + v.y * axis.y)
+    if (Math.max(...pa) <= Math.min(...pb) + .001 || Math.max(...pb) <= Math.min(...pa) + .001) return false
+  }
+  return true
+}
+export function footprintInside(outline: Point[], boundary: Point[]): boolean {
+  if (!outline.every(p => pointInPolygon(p, boundary))) return false
+  // Corner containment alone misses footprints crossing the notch of a concave shed.
+  for (let i = 0; i < outline.length; i++) for (let j = 0; j < boundary.length; j++) {
+    if (segmentsCross(outline[i], outline[(i + 1) % outline.length], boundary[j], boundary[(j + 1) % boundary.length])) return false
+  }
+  return true
+}
+export function roomSchedule(outline: Point[], height: number, workers: number, openings: { width: number; height: number }[]) {
+  const area = areaM2(outline), volume = area * height / 1000
+  const openingArea = openings.reduce((sum, o) => sum + o.width * o.height / 1e6, 0)
+  return { area, volume, volumePerWorker: workers > 0 ? volume / workers : null, openingArea, openingPercent: area ? openingArea / area * 100 : 0 }
+}
