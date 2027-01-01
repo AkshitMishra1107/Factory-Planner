@@ -6,7 +6,9 @@ import { categoryOf } from '../../../data/library'
 import { parseLength } from '../../core/units'
 import { distance } from '../../core/geometry'
 import { findIssues } from '../../core/issues'
-import type { Floor, Measurement, Project } from '../../core/model'
+import type { Floor, Measurement, ObjectType, Point, Project } from '../../core/model'
+import { appearanceOptions, inferAppearance, type Appearance } from '../../core/appearance'
+import { DXF_UNITS, parseDxfFootprint, type DxfUnit } from '../../core/dxf-import'
 import type { SolveResult } from '../../core/solver'
 import { download, openProject } from '../files'
 import { mapStage } from './MapCanvas'
@@ -41,29 +43,73 @@ function NewProjectDialog() {
     <button type="button" className="sample-link" onClick={()=>{if(s.project!==s.savedProject&&!window.confirm('Replace your unsaved project with the sample?'))return;s.load(sampleProject())}}>Explore the sample factory <ArrowRight size={14}/></button>
   </form></Modal>
 }
+type ImportedMachine = { length: number; width: number; height?: number; outline?: Point[]; cadMesh?: ObjectType['cadMesh']; summary: string }
+
+function FootprintPreview({ machine }: {machine: ImportedMachine}) {
+  const points = machine.outline ?? [{x:0,y:0},{x:machine.length,y:0},{x:machine.length,y:machine.width},{x:0,y:machine.width}]
+  const margin = Math.max(machine.length,machine.width)*.07
+  return <div className="cad-preview"><svg role="img" aria-label="Imported plan footprint" viewBox={`${-margin} ${-margin} ${machine.length+2*margin} ${machine.width+2*margin}`}>
+    <polygon points={points.map(p=>`${p.x},${p.y}`).join(' ')} fill="var(--blue-soft)" stroke="var(--blue)" strokeWidth="1.6" vectorEffect="non-scaling-stroke"/>
+  </svg><div><strong>{machine.length.toLocaleString()} × {machine.width.toLocaleString()}{machine.height ? ` × ${machine.height.toLocaleString()}` : ''} mm</strong><p>{machine.summary}</p><p>Verify the units, dimensions and outline before adding the machine.</p></div></div>
+}
+
 function MachineDialog() {
   const s=useEditor(),[error,setError]=useState(''),[working,setWorking]=useState(false)
+  const [appearance,setAppearance]=useState<Appearance|'auto'>('auto'),[description,setDescription]=useState(''),[name,setName]=useState('')
+  const [file,setFile]=useState<File|null>(null),[unit,setUnit]=useState<DxfUnit|''>(''),[imported,setImported]=useState<ImportedMachine|null>(null),[importBusy,setImportBusy]=useState(false)
+  const dxf=file?.name.toLowerCase().endsWith('.dxf')
+  useEffect(()=>{
+    setImported(null)
+    if(!file){setImportBusy(false);return}
+    let current=true
+    setImportBusy(true);setError('')
+    const read=async()=>{
+      try {
+        if(dxf){
+          if(file.size>8*1024*1024)throw new Error('Choose an ASCII DXF under 8 MB.')
+          const result=parseDxfFootprint(await file.text(),unit||undefined)
+          if(current)setImported({length:result.length,width:result.width,outline:result.points,summary:`DXF footprint · ${result.unit} ${result.unitSource==='header'?'from file':'selected'}. Enter height to extrude it in 3D.`})
+        }else{
+          const {importCadModel}=await import('../cad-model')
+          const model=await importCadModel(file)
+          if(current)setImported({length:model.length,width:model.width,height:model.height,cadMesh:model.mesh,summary:'3D CAD geometry · rectangular plan envelope. Textures are not included.'})
+        }
+      }catch(e){if(current)setError(e instanceof Error?e.message:'The CAD file could not be read.')}
+      finally{if(current)setImportBusy(false)}
+    }
+    void read()
+    return()=>{current=false}
+  },[file,unit,dxf])
   const submit=(e:FormEvent<HTMLFormElement>)=>{
     e.preventDefault();const data=new FormData(e.currentTarget),id=`custom-${crypto.randomUUID()}`
     try {
       if(!String(data.get('name')).trim())throw new Error('Enter a machine name.')
-      const length=parseLength(String(data.get('length'))),width=parseLength(String(data.get('width'))),height=parseLength(String(data.get('height')||'0'))
+      if(file&&!imported)throw new Error('Resolve the CAD import error or remove the file before saving.')
+      const length=imported?.length??parseLength(String(data.get('length'))),width=imported?.width??parseLength(String(data.get('width'))),height=imported?.height??parseLength(String(data.get('height')||'0'))
       if(!length||!width)throw new Error('Length and width must be greater than zero.')
       const powerText=String(data.get('power')||''),power=powerText?Number(powerText):undefined
       const weightText=String(data.get('weight')||''),weight=weightText?Number(weightText):undefined
       if((power!==undefined&&(!Number.isFinite(power)||power<0))||(weight!==undefined&&(!Number.isFinite(weight)||weight<0)))throw new Error('Power and weight must be positive numbers or blank.')
-      const ok=s.execute({type:'put-type',object:{id,name:String(data.get('name')).trim(),length,width,height:height||undefined,powerKw:power,weightKg:weight,space:{front:parseLength(String(data.get('front'))),back:parseLength(String(data.get('back'))),left:parseLength(String(data.get('left'))),right:parseLength(String(data.get('right')))},mount:'floor',points:[],attachmentIds:[],note:String(data.get('note')||'')}})
+      const ok=s.execute({type:'put-type',object:{id,name:name.trim(),length,width,height:height||undefined,appearance:appearance==='auto'?inferAppearance(name,description):appearance,outline:imported?.outline,cadMesh:imported?.cadMesh,powerKw:power,weightKg:weight,space:{front:parseLength(String(data.get('front'))),back:parseLength(String(data.get('back'))),left:parseLength(String(data.get('left'))),right:parseLength(String(data.get('right')))},mount:'floor',points:[],attachmentIds:[],note:description.trim()}})
       if(ok){useEditor.setState({dialog:null});if(data.get('place'))placeMachine(id);else s.notify('Machine card saved to your library.')}
     }catch(e){setError(e instanceof Error?e.message:'Check the machine card.')}
   }
   return <Modal title="Create a machine card" description="A name and two sizes are all you need to get started."><form onSubmit={submit} className="modal-form">
-    <label className="field"><span>Machine name</span><input name="name" required autoFocus maxLength={100} placeholder="e.g. CNC turning centre"/></label>
-    <div className="three-fields"><label className="field"><span>Length</span><input name="length" required placeholder="2500 mm"/></label><label className="field"><span>Width</span><input name="width" required placeholder="1000 mm"/></label><label className="field"><span>Height (optional)</span><input name="height" placeholder="1400 mm"/></label></div>
+    <label className="field"><span>Machine name</span><input name="name" value={name} onChange={e=>setName(e.target.value)} required autoFocus maxLength={100} placeholder="e.g. CNC turning centre"/></label>
+    <details className="cad-import"><summary>Import CAD geometry</summary><label className="field"><span>Machine CAD file</span><input key={file?'picked':'empty'} type="file" accept=".dxf,.glb,.step,.stp" onChange={e=>{const next=e.target.files?.[0]??null;setFile(next);setUnit('');setError('');if(next&&!name.trim())setName(next.name.replace(/\.[^.]+$/,'').slice(0,100))}}/></label>
+      {file&&<div className="cad-file-row"><span>{file.name}</span><button type="button" className="text-button" onClick={()=>{setFile(null);setImported(null);setError('')}}>Remove file</button></div>}
+      {dxf&&<label className="field"><span>DXF drawing units</span><select value={unit} onChange={e=>setUnit(e.target.value as DxfUnit|'')}><option value="">Use file units</option>{DXF_UNITS.map(choice=><option key={choice.value} value={choice.value}>{choice.label}</option>)}</select></label>}
+      {importBusy&&<p role="status">Reading CAD geometry…</p>}{imported&&<FootprintPreview machine={imported}/>}
+      <p className="field-hint">DXF requires one closed straight outline. Use STEP or a self-contained GLB for 3D geometry.</p>
+    </details>
+    <div className="three-fields"><label className="field"><span>Length</span><input name="length" key={`l${imported?.length??''}`} defaultValue={imported?.length} readOnly={!!imported} required placeholder="2500 mm"/></label><label className="field"><span>Width</span><input name="width" key={`w${imported?.width??''}`} defaultValue={imported?.width} readOnly={!!imported} required placeholder="1000 mm"/></label><label className="field"><span>Height (optional)</span><input name="height" key={`h${imported?.height??''}`} defaultValue={imported?.height} readOnly={imported?.height!==undefined} placeholder="1400 mm"/></label></div>
     <div className="two-fields"><label className="field"><span>Power (kW, optional)</span><input name="power" inputMode="decimal" placeholder="7.5"/></label><label className="field"><span>Weight (kg, optional)</span><input name="weight" inputMode="decimal" placeholder="1200"/></label></div>
     <button type="button" className="expand-button" aria-expanded={working} aria-controls="machine-working-space" onClick={()=>setWorking(!working)}><Plus size={15}/>Working space</button>
     <div id="machine-working-space" className={`working-fields ${working?'':'visually-collapsed'}`}><div className="two-fields">{[['front','600'],['back','300'],['left','300'],['right','300']].map(([name,value])=><label className="field" key={name}><span>{name[0].toUpperCase()+name.slice(1)}</span><input name={name} defaultValue={value+' mm'}/></label>)}</div></div>
-    <label className="field"><span>Note (optional)</span><textarea name="note" rows={2} placeholder="Installation or handling notes"/></label><label className="check-label"><input type="checkbox" name="place" defaultChecked/>Place on the current plan</label>
-    {error&&<p className="inline-error" role="alert">{error}</p>}<div className="modal-footer"><span className="muted">Saved on this computer</span><button className="primary-button" type="submit">Save machine card</button></div>
+    <label className="field"><span>Description (optional)</span><textarea name="note" rows={2} maxLength={2000} value={description} onChange={e=>setDescription(e.target.value)} placeholder="e.g. Open frame hydraulic press with a steel work table"/></label>
+    {!file&&<label className="field"><span>3D appearance</span><select value={appearance} onChange={e=>setAppearance(e.target.value as Appearance|'auto')}><option value="auto">Suggested: {appearanceOptions[inferAppearance(name,description)]}</option>{Object.entries(appearanceOptions).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select><small className="muted">The preview model follows your dimensions.</small></label>}
+    <label className="check-label"><input type="checkbox" name="place" defaultChecked/>Place on the current plan</label>
+    {error&&<p className="inline-error" role="alert">{error}</p>}<div className="modal-footer"><span className="muted">Saved on this computer</span><button className="primary-button" type="submit" disabled={importBusy||!!file&&!imported}>Save machine card</button></div>
   </form></Modal>
 }
 function MeasurementsDialog() {

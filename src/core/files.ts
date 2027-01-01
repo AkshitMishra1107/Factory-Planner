@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import type { Project } from './model'
-import { validateFloor } from './commands'
+import { validateFloor, validateType } from './commands'
 import { isSimplePolygon } from './geometry'
 const num = z.number().finite().min(-10_000_000).max(10_000_000)
 const size = num.nonnegative()
@@ -11,7 +11,9 @@ const point = z.object({ x: num, y: num })
 const line = z.object({ points: z.array(point).max(10000), width: size })
 const measurement = z.object({ id, from: id, to: id, parts: z.array(size).min(1).max(1000) })
 export const objectTypeSchema = z.object({
-  id, name: text.min(1).max(200), length: size.positive(), width: size.positive(), height: size.optional(), outline: z.array(point).max(10000).optional(),
+  id, name: text.min(1).max(200), length: size.positive(), width: size.positive(), height: size.optional(), outline: z.array(point).max(1000).optional(),
+  appearance: z.enum(['lathe','mill','press','rack','bench','tank','cabinet','conveyor']).optional(),
+  cadMesh: z.object({ vertices: z.array(size).min(9).max(45000), indices: z.array(z.number().int().min(0).max(14999)).min(3).max(90000) }).optional(),
   space: z.object({ front: size, back: size, left: size, right: size }), mount: z.enum(['floor','wall','ceiling']),
   points: z.array(z.object({ kind: z.enum(['power','water','air','gas','drain','exhaust','bolt']), x: num, y: num, z: num, note: text.optional() })).max(10000),
   foundation: z.object({ length: size, width: size, depth: size, x: num, y: num, note: text.optional() }).optional(),
@@ -51,7 +53,7 @@ export function parseProject(value: unknown): Project {
   // This development format stores project.json only. Refuse bundled assets
   // explicitly rather than accepting a file whose images/models would be lost.
   if (p.assets.length || p.types.some(t => t.photoId || t.modelAssetId || t.attachmentIds.length) || p.buildings.some(b => b.floors.some(f => f.backdrop))) throw new Error('This build cannot open projects with image, model or attachment assets yet. Keep the original file unchanged.')
-  if(p.types.some(t=>t.outline?.length))throw new Error('Custom machine footprints are not supported in this preview. Keep the original file and use a rectangular machine card.')
+  for (const type of p.types) validateType(type)
   if (!p.options.some(o => o.id === p.activeOptionId)) throw new Error('The active plan option is missing.')
   const unique = (ids: string[]) => new Set(ids).size === ids.length
   if (!unique(p.types.map(t => t.id)) || !unique(p.options.map(o => o.id)) || !unique(p.buildings.map(b => b.id))) throw new Error('The file contains duplicate identifiers.')
@@ -77,7 +79,9 @@ export function parseProject(value: unknown): Project {
   return p
 }
 export function encodeProject(project: Project): Uint8Array {
-  return zipSync({ 'project.json': strToU8(JSON.stringify(parseProject(project))) }, { level: 6 })
+  const bytes = strToU8(JSON.stringify(parseProject(project)))
+  if (bytes.length > 8 * 1024 * 1024) throw new Error('This project exceeds 8 MB of project data. Remove some CAD geometry or use simpler models before saving.')
+  return zipSync({ 'project.json': bytes }, { level: 6 })
 }
 export function decodeProject(bytes: Uint8Array): Project {
   if (bytes.length > 64 * 1024 * 1024) throw new Error('Project files must be smaller than 64 MB.')

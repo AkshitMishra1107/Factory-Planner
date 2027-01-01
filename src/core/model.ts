@@ -56,6 +56,8 @@ export type Dimension = { id: Id; from: Point; to: Point };
 export type ObjectType = {
   id: Id; name: string; length: Mm; width: Mm; height?: Mm;
   outline?: Point[];
+  appearance?: 'lathe' | 'mill' | 'press' | 'rack' | 'bench' | 'tank' | 'cabinet' | 'conveyor';
+  cadMesh?: { vertices: number[]; indices: number[] };
   space: { front: Mm; back: Mm; left: Mm; right: Mm };
   mount: 'floor' | 'wall' | 'ceiling';
   points: { kind: 'power'|'water'|'air'|'gas'|'drain'|'exhaust'|'bolt';

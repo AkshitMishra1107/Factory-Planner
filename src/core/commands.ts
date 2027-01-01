@@ -110,8 +110,16 @@ function validatePlacement(project: Project, floorId: string, item: Item): void 
   if (![item.x,item.y,item.angle,item.z].every(Number.isFinite)) throw new Error('Enter valid machine coordinates.')
   if (!footprintInside(itemOutline(item, type), floor.corners)) throw new Error('Keep the machine inside the building.')
 }
-function validateType(type: ObjectType): void {
-  if(type.outline?.length)throw new Error('Custom machine footprints are not supported in this preview. Use a rectangular machine card.')
+export function validateType(type: ObjectType): void {
+  if (type.outline && (type.outline.length > 1000 || !isSimplePolygon(type.outline) || type.outline.some(point => point.x < 0 || point.x > type.length || point.y < 0 || point.y > type.width))) throw new Error('The machine footprint must be a simple outline within its length and width.')
+  const mesh = type.cadMesh
+  if (mesh) {
+    const { vertices, indices } = mesh
+    const sizes = [type.length, type.height ?? 0, type.width]
+    if (vertices.length < 9 || vertices.length > 45000 || vertices.length % 3 || indices.length < 3 || indices.length > 90000 || indices.length % 3
+      || vertices.some((value, index) => !Number.isFinite(value) || value < 0 || value > sizes[index % 3] + 0.01)
+      || indices.some(index => !Number.isInteger(index) || index < 0 || index >= vertices.length / 3)) throw new Error('The CAD mesh is outside its declared dimensions or contains invalid triangles.')
+  }
   if (![type.length,type.width].every(v => Number.isFinite(v) && v > 0) || (type.height !== undefined && (!Number.isFinite(type.height) || type.height < 0))) throw new Error('Machine sizes must be valid numbers greater than zero.')
   if (Object.values(type.space).some(v => !Number.isFinite(v) || v < 0)) throw new Error('Working-space distances must be non-negative numbers.')
   if (!type.name.trim() || type.name.length > 200) throw new Error('Enter a machine name between 1 and 200 characters.')

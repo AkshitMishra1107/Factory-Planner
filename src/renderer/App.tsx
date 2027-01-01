@@ -6,7 +6,7 @@ import { MapCanvas } from './components/MapCanvas'
 import { Dialogs } from './components/Dialogs'
 import { activeData, useEditor, type Tool } from './store'
 import { openProject, saveProject } from './files'
-import { areaM2 } from '../core/geometry'
+import { areaM2, machineAreaM2 } from '../core/geometry'
 import { findIssues } from '../core/issues'
 import { decodeProject, encodeProject, objectTypeSchema, parseProject } from '../core/files'
 import type { Item, Project } from '../core/model'
@@ -16,7 +16,7 @@ export default function App(){
   const s=useEditor(),{floor,layout}=activeData(s.project,s.floorId),[recovery,setRecovery]=useState<Project|null>(null),[mobileLibrary,setMobileLibrary]=useState(false),[mobileDetails,setMobileDetails]=useState(false),recoveryRead=useRef(false),copied=useRef<Item|null>(null)
   const issues=useMemo(()=>findIssues(layout.items,s.project.types,floor),[layout.items,s.project.types,floor])
   const typeMap=new Map(s.project.types.map(t=>[t.id,t])),machines=layout.items.filter(i=>i.status!=='removing'),power=machines.reduce((sum,i)=>sum+(typeMap.get(i.typeId)?.powerKw??0),0),unrated=machines.filter(i=>typeMap.get(i.typeId)?.powerKw===undefined).length
-  const occupied=machines.reduce((sum,i)=>{const t=typeMap.get(i.typeId);return sum+(t?t.length*t.width/1e6:0)},0),dirty=s.project!==s.savedProject
+  const occupied=machines.reduce((sum,i)=>{const t=typeMap.get(i.typeId);return sum+(t?machineAreaM2(t):0)},0),dirty=s.project!==s.savedProject
   const setTool=(tool:Tool)=>{useEditor.setState({tool,mode:tool==='sketch'?'measure':s.mode==='3d'?'plan':s.mode})}
   useEffect(()=>{document.documentElement.dataset.theme=s.theme;localStorage.setItem('factory-theme',s.theme)},[s.theme])
   useEffect(()=>{document.title=`${s.project.name} · Factory Planner`;window.desktop?.dirty(dirty)},[s.project.name,dirty])

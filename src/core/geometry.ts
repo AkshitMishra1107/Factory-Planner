@@ -4,6 +4,7 @@ export function signedArea(points: Point[]): number {
   return points.reduce((sum, p, i) => { const q = points[(i + 1) % points.length]; return sum + p.x * q.y - q.x * p.y }, 0) / 2
 }
 export const areaM2 = (points: Point[]): number => Math.abs(signedArea(points)) / 1e6
+export const machineAreaM2 = (type: ObjectType): number => type.outline ? areaM2(type.outline) : type.length * type.width / 1e6
 const cross = (a: Point, b: Point, c: Point): number => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
 export function segmentsCross(a: Point, b: Point, c: Point, d: Point): boolean {
   return cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0
@@ -41,11 +42,44 @@ export function itemOutline(item: Item, type: ObjectType, space = false): Point[
   const left = space ? type.space.left : 0, right = space ? type.space.right : 0
   const back = space ? type.space.back : 0, front = space ? type.space.front : 0
   const angle = item.angle * Math.PI / 180, c = Math.cos(angle), s = Math.sin(angle)
-  return [{ x: -left, y: -back }, { x: type.length + right, y: -back }, { x: type.length + right, y: type.width + front }, { x: -left, y: type.width + front }]
+  const local = !space && type.outline?.length ? type.outline : [{ x: -left, y: -back }, { x: type.length + right, y: -back }, { x: type.length + right, y: type.width + front }, { x: -left, y: type.width + front }]
+  return local
     .map(p => ({ x: item.x + p.x * c - p.y * s, y: item.y + p.x * s + p.y * c }))
 }
-/** Separating-axis test for convex footprints. Edge contact is not overlap. */
 export function polygonsOverlap(a: Point[], b: Point[]): boolean {
+  const first = convexPieces(a), second = convexPieces(b)
+  return first.some(piece => second.some(other => convexOverlap(piece, other)))
+}
+const piecesCache = new WeakMap<Point[], Point[][]>()
+function convexPieces(points: Point[]): Point[][] {
+  const cached = piecesCache.get(points)
+  if (cached) return cached
+  const turn = Math.sign(signedArea(points))
+  if (points.every((p, i) => turn * cross(points[(i + points.length - 1) % points.length], p, points[(i + 1) % points.length]) >= -1e-7)) {
+    const pieces = [points]
+    piecesCache.set(points, pieces)
+    return pieces
+  }
+  const remaining = [...points], triangles: Point[][] = []
+  while (remaining.length > 3) {
+    let clipped = false
+    for (let i = 0; i < remaining.length; i++) {
+      const previous = remaining[(i + remaining.length - 1) % remaining.length], vertex = remaining[i], next = remaining[(i + 1) % remaining.length]
+      const angle = turn * cross(previous, vertex, next)
+      if (Math.abs(angle) < 1e-7) { remaining.splice(i, 1); clipped = true; break }
+      if (angle < 0) continue
+      const containsVertex = remaining.some(p => p !== previous && p !== vertex && p !== next && turn * cross(previous, vertex, p) >= -1e-7 && turn * cross(vertex, next, p) >= -1e-7 && turn * cross(next, previous, p) >= -1e-7)
+      if (containsVertex) continue
+      triangles.push([previous, vertex, next]); remaining.splice(i, 1); clipped = true; break
+    }
+    if (!clipped) throw new Error('A machine outline could not be triangulated.')
+  }
+  if (Math.abs(signedArea(remaining)) > 1e-7) triangles.push(remaining)
+  piecesCache.set(points, triangles)
+  return triangles
+}
+/** Edge contact is not overlap. */
+function convexOverlap(a: Point[], b: Point[]): boolean {
   for (const polygon of [a, b]) for (let i = 0; i < polygon.length; i++) {
     const p = polygon[i], q = polygon[(i + 1) % polygon.length], axis = { x: -(q.y - p.y), y: q.x - p.x }
     const pa = a.map(v => v.x * axis.x + v.y * axis.y), pb = b.map(v => v.x * axis.x + v.y * axis.y)
