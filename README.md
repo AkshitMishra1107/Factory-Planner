@@ -4,6 +4,10 @@ An offline Windows application for turning tape measurements into factory maps, 
 
 **Development build.** See [PROGRESS.md](PROGRESS.md) for verified requirements and remaining work. The supplied [SPEC.md](SPEC.md) defines the full release.
 
+[Open the browser preview](https://akshitmishra1107.github.io/Factory-Planner/) · [User guide](docs/USER-GUIDE.md) · [Deployment notes](docs/DEPLOYMENT.md)
+
+![Factory Planner workspace](docs/editor-preview.png)
+
 ## Development
 
 Requires Node.js 22.12+ and Windows 10/11 for the desktop build.

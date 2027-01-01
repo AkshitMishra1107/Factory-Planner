@@ -6,12 +6,12 @@ Development build. A checked requirement means its complete pass test has been v
 | --- | --- | --- |
 | R01 | New, open, save, recent | [ ] In progress |
 | R02 | Undo and redo everything | [ ] In progress |
-| R03 | Autosave and recovery | [ ] Pending |
+| R03 | Autosave and recovery | [ ] In progress |
 | R04 | Metric, feet-inches and mixed entry | [x] Verified: mixed-unit tests |
-| R05 | Rough sketch of any simple polygon | [ ] Pending |
+| R05 | Rough sketch of any simple polygon | [ ] In progress |
 | R06 | Picture or PDF backdrop, straighten and scale | [ ] Pending |
-| R07 | Printable measuring sheet | [ ] Pending |
-| R08 | Guided value entry | [ ] Pending |
+| R07 | Printable measuring sheet | [ ] In progress |
+| R08 | Guided value entry | [ ] In progress |
 | R09 | Solver as in section 6 | [ ] In progress |
 | R10 | Several buildings on one site | [ ] Pending |
 | R11 | Inner walls, doors, windows, columns by distance | [ ] Pending |
@@ -23,19 +23,19 @@ Development build. A checked requirement means its complete pass test has been v
 | R17 | Drag, type, rotate, copy, lock | [ ] In progress |
 | R18 | Position by distance to walls or columns | [ ] Pending |
 | R19 | Overlap and working-space feedback | [ ] In progress |
-| R20 | Areas with labels, walkways, lines, notes, dimensions | [ ] Pending |
+| R20 | Areas with labels, walkways, lines, notes, dimensions | [ ] In progress |
 | R21 | Default values of sections 4.5 and 5.2 | [ ] In progress |
-| R22 | Existing, new, moving, removing status | [ ] Pending |
+| R22 | Existing, new, moving, removing status | [ ] In progress |
 | R23 | Plan options sharing one building | [ ] In progress |
-| R24 | 3D view | [ ] Pending |
-| R25 | Scaled PDF with title block and check bar | [ ] Pending |
+| R24 | 3D view | [ ] In progress |
+| R25 | Scaled PDF with title block and check bar | [ ] In progress |
 | R26 | Tiled printing with overlap and alignment marks | [ ] Pending |
-| R27 | Marking sheet | [ ] Pending |
+| R27 | Marking sheet | [ ] In progress |
 | R28 | Services sheet | [ ] Pending |
-| R29 | Revisions and what moved | [ ] Pending |
-| R30 | CSV, PNG and DXF export | [ ] Pending |
+| R29 | Revisions and what moved | [ ] In progress |
+| R30 | CSV, PNG and DXF export | [ ] In progress |
 | R31 | English and Hindi printouts | [ ] Pending |
-| R32 | Installer and updates | [ ] Pending |
+| R32 | Installer and updates | [ ] In progress |
 | R33 | Site plan with boundary, roads, drains, neighbours and north | [ ] Pending |
 | R34 | Flat, single and double slope roofs | [ ] Pending |
 | R35 | Four elevations | [ ] Pending |
@@ -43,11 +43,11 @@ Development build. A checked requirement means its complete pass test has been v
 | R37 | Room schedule | [ ] In progress |
 | R38 | Process flow diagram and description | [ ] Pending |
 | R39 | Sheet set for machinery, ventilation, fire escape and drainage | [ ] Pending |
-| R40 | Scales 1:50, 1:100, 1:200, 1:500 and fit | [ ] Pending |
-| R41 | Route arrows with length | [ ] Pending |
+| R40 | Scales 1:50, 1:100, 1:200, 1:500 and fit | [ ] In progress |
+| R41 | Route arrows with length | [ ] In progress |
 | R42 | Foundations and civil sheet | [ ] Pending |
-| R43 | Power totals | [ ] Pending |
-| R44 | Door-fit note | [ ] Pending |
+| R43 | Power totals | [ ] In progress |
+| R44 | Door-fit note | [ ] In progress |
 | R45 | Load GLB and STEP models as machines | [ ] Pending |
 | R46 | Export and import `.machine` files | [ ] Pending |
 
@@ -61,6 +61,33 @@ Development build. A checked requirement means its complete pass test has been v
 - [x] 6: touching versus 10 mm overlap.
 - [x] 7: room volume and opening schedule.
 
-Validation: 25 passing core tests, including 80 randomized rectangles; strict TypeScript check passes.
+Validation: 49 passing unit/property/export tests and 16 passing Chromium journeys. All seven golden cases pass. Strict TypeScript and Electron build pass. Full npm audit reports zero known vulnerabilities at the current lockfile.
 
 Not release-ready: full site ties, drawing set, STEP/GLB import, installer validation, physical print-scale checks, and factory-user trials remain.
+
+## Verified development capabilities
+
+- Measurement solver in a worker; mixed-unit entry; explicit assumed angles and conflicts; last-good geometry retained.
+- Rectangular floor-mounted machine catalog and personal cards; exact placement, nudging, rotation, locking, copying and installation statuses.
+- Undo/redo for project commands; independent layout options with one building; recovery during continuous edits.
+- Project archive validation and save/reopen; invalid or unsupported assets/footprints refused instead of silently lost.
+- Machine/column/internal-wall overlaps and working-space warnings. A conservative broad phase agrees with exhaustive results across 160 seeded randomized layouts.
+- English scaled PDF map, measuring and marking sheets; physical PDF-coordinate checkbars; CSV, PNG, and millimetre DXF.
+- Read-only 3D block view with fallback, light/dark themes, keyboard controls and narrow-screen bounds.
+
+## Performance evidence
+
+- A fully constrained 100-corner solve took about 139 ms in one local run.
+- 500-item issue detection plus 30 columns: about 1.9 ms spaced and 5.8 ms clustered (median warm runs). This is not a full editor rendering or worst-case performance certification.
+
+## Release gates still open
+
+- Remaining requirements in the table, including asset persistence, anchors/site ties, wall/ceiling mounting, floor/stair editing, complete approval/civil/services outputs, tiled/Hindi printing, full revision comparison and model imports.
+- Measure a real non-square room and verify a distance not entered into the solver.
+- Physical print-scale checks and external DXF interoperability.
+- Clean installation on Windows 10 and 11, signed updates and recovery/error testing on those machines.
+- Three factory users must make maps from their own measurements.
+
+Native Windows smoke passes: sandbox/context isolation, limited bridge, native save/open, exact project contents and the preceding file backup. The test uses an isolated temporary profile.
+
+No claim of industry release readiness is made by the preview deployment.

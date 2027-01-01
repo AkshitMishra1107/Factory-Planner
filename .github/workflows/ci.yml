@@ -10,5 +10,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm audit --audit-level=high
       - run: npm test
       - run: npm run build
+      - run: npx electron --version
+      - run: npm run test:desktop
