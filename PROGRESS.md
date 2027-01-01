@@ -48,7 +48,7 @@ Development build. A checked requirement means its complete pass test has been v
 | R42 | Foundations and civil sheet | [ ] Pending |
 | R43 | Power totals | [ ] In progress |
 | R44 | Door-fit note | [ ] In progress |
-| R45 | Load GLB and STEP models as machines | [ ] Pending |
+| R45 | Load GLB and STEP models as machines | [ ] In progress (static geometry and real-size plan envelope) |
 | R46 | Export and import `.machine` files | [ ] Pending |
 
 ## Golden cases
@@ -61,19 +61,20 @@ Development build. A checked requirement means its complete pass test has been v
 - [x] 6: touching versus 10 mm overlap.
 - [x] 7: room volume and opening schedule.
 
-Validation: 49 passing unit/property/export tests and 16 passing Chromium journeys. All seven golden cases pass. Strict TypeScript and Electron build pass. Full npm audit reports zero known vulnerabilities at the current lockfile.
+Validation covers unit, property and export checks, browser journeys, and isolated Electron smoke tests. All seven golden cases pass. Workflows verify the build before publication.
 
-Not release-ready: full site ties, drawing set, STEP/GLB import, installer validation, physical print-scale checks, and factory-user trials remain.
+The release still needs full site ties, the complete drawing set, clean-machine installer validation, physical print-scale checks, and factory-user trials.
 
 ## Verified development capabilities
 
 - Measurement solver in a worker; mixed-unit entry; explicit assumed angles and conflicts; last-good geometry retained.
-- Rectangular floor-mounted machine catalog and personal cards; exact placement, nudging, rotation, locking, copying and installation statuses.
+- Floor-mounted machine catalog and personal cards with typed dimensions and an appearance suggested from the description. Exact placement, nudging, rotation, locking, copying and installation statuses.
 - Undo/redo for project commands; independent layout options with one building; recovery during continuous edits.
-- Project archive validation and save/reopen; invalid or unsupported assets/footprints refused instead of silently lost.
+- Project archive validation and save/reopen, including imported machine geometry. Unsupported attachment bundles and CAD formats produce an explicit error.
 - Machine/column/internal-wall overlaps and working-space warnings. A conservative broad phase agrees with exhaustive results across 160 seeded randomized layouts.
 - English scaled PDF map, measuring and marking sheets; physical PDF-coordinate checkbars; CSV, PNG, and millimetre DXF.
-- Read-only 3D block view with fallback, light/dark themes, keyboard controls and narrow-screen bounds.
+- Read-only 3D orbit and eye-level walking views, size-scaled equipment models, keyboard controls and a 2D fallback.
+- Local CAD import for a single closed straight DXF footprint, static uncompressed GLB, and STEP. DXF outlines retain concavities and are extruded with the entered height. GLB and STEP use a rectangular plan envelope and retain their tessellated geometry for 3D.
 
 ## Performance evidence
 
@@ -82,12 +83,12 @@ Not release-ready: full site ties, drawing set, STEP/GLB import, installer valid
 
 ## Release gates still open
 
-- Remaining requirements in the table, including asset persistence, anchors/site ties, wall/ceiling mounting, floor/stair editing, complete approval/civil/services outputs, tiled/Hindi printing, full revision comparison and model imports.
+- Remaining requirements in the table, including general asset persistence, anchors/site ties, wall/ceiling mounting, floor/stair editing, complete approval/civil/services outputs, tiled/Hindi printing and full revision comparison.
 - Measure a real non-square room and verify a distance not entered into the solver.
 - Physical print-scale checks and external DXF interoperability.
 - Clean installation on Windows 10 and 11, signed updates and recovery/error testing on those machines.
 - Three factory users must make maps from their own measurements.
 
-Native Windows smoke passes: sandbox/context isolation, limited bridge, native save/open, exact project contents and the preceding file backup. The test uses an isolated temporary profile.
+The isolated Windows smoke test covers sandbox and context isolation, the limited bridge, native save/open, the preceding file backup and offline STEP import.
 
 No claim of industry release readiness is made by the preview deployment.

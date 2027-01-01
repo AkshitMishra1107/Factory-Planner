@@ -57,9 +57,18 @@ const { unzipSync, strFromU8 } = require('fflate');
     await page.getByRole('button',{name:'Objects on this floor',exact:true}).click();
     await page.getByRole('button',{name:/Native revised machine/}).waitFor();
     assert.equal(await page.getByRole('button',{name:/Unsaved temporary change/}).count(),0);
+    await page.getByRole('button',{name:'Object library',exact:true}).click();
+    await page.getByRole('button',{name:'Create machine card',exact:true}).click();
+    const machineDialog=page.getByRole('dialog');
+    await machineDialog.getByText('Import CAD geometry',{exact:true}).click();
+    await machineDialog.getByLabel('Machine CAD file').setInputFiles(path.resolve('node_modules/occt-import-js/test/testfiles/cube-units/cube-mm.step'));
+    await machineDialog.getByRole('img',{name:'Imported plan footprint'}).waitFor({timeout:50000});
+    assert.equal(await machineDialog.getByRole('textbox',{name:'Length',exact:true}).inputValue(),'1000');
+    assert.equal(await machineDialog.getByRole('textbox',{name:'Height (optional)',exact:true}).inputValue(),'1000');
+    await machineDialog.getByRole('button',{name:'Close dialog',exact:true}).click();
     assert.deepEqual(errors,[]);
     await page.screenshot({path:'test-results/desktop-native.png'});
-    console.log('Desktop smoke passed: sandbox, isolated bridge, native save/open, atomic backup, clean renderer.');
+    console.log('Desktop smoke passed: sandbox, isolated bridge, native save/open, atomic backup, offline STEP import, clean renderer.');
   } catch(error) {
     try{const page=await app.firstWindow();await page.screenshot({path:'test-results/desktop-failure.png'});console.error(await page.locator('body').innerText())}catch{}
     throw error;

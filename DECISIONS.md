@@ -9,3 +9,4 @@
 - Use UI Component Catalogs as interaction reference. Custom controls are appropriate for the measurement editor; avoid importing unrelated registry dependencies.
 - Create meaningful commits at working milestones and push to the default branch. No empty commits or fabricated history.
 - No legal compliance judgments, scores, telemetry, accounts, or AI features.
+- The owner requested an eye-level walk-through after the initial brief. The editor uses category models scaled to entered dimensions and local CAD geometry when supplied. 3D imports use their rectangular plan envelope. A closed straight DXF contour provides a precise plan outline at millimetre resolution.
