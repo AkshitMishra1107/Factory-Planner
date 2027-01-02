@@ -146,13 +146,15 @@ function Scene({ walking, keys, exit, turn }: {walking:boolean;keys:Set<string>;
 export default function View3D() {
   const [walking,setWalking]=useState(false)
   const keys=useRef(new Set<string>()), turn=useRef({yaw:0,pitch:0}), exit=useRef(()=>setWalking(false))
+  const orbitButton=useRef<HTMLButtonElement>(null)
   const { floor }=activeData()
   const extent=Math.max(...floor.corners.map(p=>Math.hypot(p.x,p.y)))/1000
+  useEffect(()=>{exit.current=()=>{setWalking(false);orbitButton.current?.focus()}},[])
   return <ViewBoundary><div className="view3d">
-    <div className="map-context">3D view <span>/</span> Read only</div>
-    <div className="view3d-controls"><button className="outline-button" onClick={()=>setWalking(false)} aria-pressed={!walking}><Rotate3D size={16}/>Orbit</button><button className="outline-button" onClick={()=>setWalking(true)} aria-pressed={walking}><Footprints size={16}/>Walk through</button></div>
+    <div className="view3d-topbar"><div className="view3d-context"><strong>{floor.name}</strong><span>{walking?'Eye level · 1.65 m':'3D overview'}</span></div>
+    <div className="view3d-controls" role="group" aria-label="Camera mode"><button ref={orbitButton} className="outline-button" onClick={()=>setWalking(false)} aria-pressed={!walking}><Rotate3D size={16}/>Orbit</button><button className="outline-button" onClick={()=>setWalking(true)} aria-pressed={walking}><Footprints size={16}/>Walk through</button></div></div>
     <Suspense fallback={<div className="view-fallback">Opening 3D view…</div>}><Canvas key={`${floor.id}-${walking}`} camera={{position:[extent*.95,extent*.8,extent*1.02],fov:walking?66:43,near:.025,far:Math.max(250,extent*5)}} dpr={[1,1.5]} style={{touchAction:'none'}}><Scene walking={walking} keys={keys.current} exit={exit.current} turn={turn.current}/></Canvas></Suspense>
-    {walking&&<div className="walk-controls" aria-label="Walk controls">{([{key:'ArrowLeft',label:'Turn left',Icon:ArrowLeft},{key:'ArrowUp',label:'Move forward',Icon:ArrowUp},{key:'ArrowDown',label:'Move backward',Icon:ArrowDown},{key:'ArrowRight',label:'Turn right',Icon:ArrowRight}]).map(({key,label,Icon})=><button className="icon-button" key={key} aria-label={label} onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);keys.current.add(key)}} onLostPointerCapture={()=>keys.current.delete(key)}><Icon size={18}/></button>)}</div>}
-    <div className="three-help">{walking?'WASD or arrow keys to walk · Drag to look · Esc for orbit':'Drag to orbit · Scroll to zoom · Editing stays in 2D'}</div>
+    <div className="view3d-bottom"><p className="view3d-instructions">{walking?'WASD or arrow keys to walk · Drag to look · Esc for orbit':'Drag to orbit · Scroll to zoom'}</p>
+    {walking&&<div className="walk-controls" role="group" aria-label="Walk controls">{([{key:'ArrowLeft',label:'Turn left',Icon:ArrowLeft},{key:'ArrowUp',label:'Move forward',Icon:ArrowUp},{key:'ArrowDown',label:'Move backward',Icon:ArrowDown},{key:'ArrowRight',label:'Turn right',Icon:ArrowRight}]).map(({key,label,Icon})=><button className="icon-button" key={key} aria-label={label} title={label} onClick={e=>{if(e.detail===0){const held=keys.current;held.add(key);setTimeout(()=>held.delete(key),180)}}} onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);keys.current.add(key)}} onLostPointerCapture={()=>keys.current.delete(key)}><Icon size={20}/></button>)}</div>}</div>
   </div></ViewBoundary>
 }

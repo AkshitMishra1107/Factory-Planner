@@ -3,6 +3,33 @@ import { createRequire } from 'node:module'
 import { readFile } from 'node:fs/promises'
 const { strFromU8, unzipSync } = createRequire(import.meta.url)('fflate') as typeof import('fflate')
 
+test('machine form previews mixed units and keeps typed dimensions after a rejected drop',async({page},testInfo)=>{
+  await page.setViewportSize({width:390,height:844})
+  await page.goto('./')
+  await page.getByRole('button',{name:'Object library',exact:true}).click()
+  await page.getByRole('button',{name:'Create machine card',exact:true}).click()
+  const dialog=page.getByRole('dialog')
+  await dialog.getByRole('textbox',{name:'Machine name',exact:true}).fill('CNC milling fixture')
+  await dialog.getByRole('textbox',{name:'Length',exact:true}).fill('8ft 2in')
+  await dialog.getByRole('textbox',{name:'Width',exact:true}).fill('1.5 m')
+  await expect(dialog.getByRole('img',{name:'Entered plan footprint'})).toBeVisible()
+  const preview=dialog.getByRole('complementary',{name:'Plan footprint'})
+  await expect(preview).toContainText('2,489 mm')
+  await expect(preview).toContainText('1,500 mm')
+  await dialog.getByText('Import CAD geometry',{exact:true}).click()
+  const transfer=await page.evaluateHandle(()=>{
+    const result=new DataTransfer()
+    result.items.add(new File(['x'],'invalid.txt'))
+    return result
+  })
+  await dialog.locator('.cad-dropzone').dispatchEvent('drop',{dataTransfer:transfer})
+  await expect(dialog.getByRole('alert')).toContainText('Choose a DXF, STEP or GLB file.')
+  await expect(dialog.getByRole('textbox',{name:'Length',exact:true})).toHaveValue('8ft 2in')
+  await expect(dialog.getByRole('button',{name:'Save machine card',exact:true})).toBeInViewport()
+  await page.screenshot({path:testInfo.outputPath('machine-card-mobile.png')})
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390)
+})
+
 test('unitless DXF prompts for units, shows a concave footprint and saves an editable item', async ({page})=>{
   await page.goto('./')
   await page.getByRole('button',{name:'Create machine card',exact:true}).click()

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { AlertTriangle, ArrowRight, Check, Download, FilePlus2, FolderOpen, Info, LoaderCircle, Plus, Ruler, X } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Box, Check, Download, FilePlus2, FileUp, FolderOpen, Info, LoaderCircle, Plus, Ruler, X } from 'lucide-react'
 import { activeData, placeMachine, useEditor } from '../store'
 import { createProject, sampleProject } from '../../../data/sample'
 import { categoryOf } from '../../../data/library'
@@ -14,10 +14,10 @@ import { download, openProject } from '../files'
 import { mapStage } from './MapCanvas'
 import { exportCsv, exportDxf, exportDrawing } from '../../print/exports'
 
-function Modal({ title,description,children,wide=false }: {title:string;description?:string;children:ReactNode;wide?:boolean}) {
+function Modal({ title,description,children,wide=false,className='' }: {title:string;description?:string;children:ReactNode;wide?:boolean;className?:string}) {
   const ref=useRef<HTMLDialogElement>(null)
   useEffect(()=>{const dialog=ref.current;dialog?.showModal();return()=>dialog?.close()},[])
-  return <dialog ref={ref} className={`modal ${wide?'wide':''}`} aria-labelledby="modal-title" onCancel={()=>useEditor.setState({dialog:null})} onClick={e=>{if(e.target===e.currentTarget)useEditor.setState({dialog:null})}}>
+  return <dialog ref={ref} className={`modal ${wide?'wide':''} ${className}`} aria-labelledby="modal-title" onCancel={()=>useEditor.setState({dialog:null})} onClick={e=>{if(e.target===e.currentTarget)useEditor.setState({dialog:null})}}>
     <header className="modal-heading"><div><h2 id="modal-title">{title}</h2>{description&&<p>{description}</p>}</div><button className="icon-button" aria-label="Close dialog" onClick={()=>useEditor.setState({dialog:null})}><X size={20}/></button></header>{children}
   </dialog>
 }
@@ -45,19 +45,38 @@ function NewProjectDialog() {
 }
 type ImportedMachine = { length: number; width: number; height?: number; outline?: Point[]; cadMesh?: ObjectType['cadMesh']; summary: string }
 
-function FootprintPreview({ machine }: {machine: ImportedMachine}) {
+function FootprintPreview({ machine, fromCad }: {machine: ImportedMachine; fromCad: boolean}) {
   const points = machine.outline ?? [{x:0,y:0},{x:machine.length,y:0},{x:machine.length,y:machine.width},{x:0,y:machine.width}]
-  const margin = Math.max(machine.length,machine.width)*.07
-  return <div className="cad-preview"><svg role="img" aria-label="Imported plan footprint" viewBox={`${-margin} ${-margin} ${machine.length+2*margin} ${machine.width+2*margin}`}>
+  const margin = Math.max(machine.length,machine.width)*.14
+  return <div className="cad-preview"><svg role="img" aria-label={fromCad?'Imported plan footprint':'Entered plan footprint'} viewBox={`${-margin} ${-margin} ${machine.length+2*margin} ${machine.width+2*margin}`}>
     <polygon points={points.map(p=>`${p.x},${p.y}`).join(' ')} fill="var(--blue-soft)" stroke="var(--blue)" strokeWidth="1.6" vectorEffect="non-scaling-stroke"/>
-  </svg><div><strong>{machine.length.toLocaleString()} × {machine.width.toLocaleString()}{machine.height ? ` × ${machine.height.toLocaleString()}` : ''} mm</strong><p>{machine.summary}</p><p>Verify the units, dimensions and outline before adding the machine.</p></div></div>
+  </svg><dl><div><dt>Length</dt><dd>{machine.length.toLocaleString()} mm</dd></div><div><dt>Width</dt><dd>{machine.width.toLocaleString()} mm</dd></div><div><dt>Height</dt><dd>{machine.height ? `${machine.height.toLocaleString()} mm` : 'Unspecified'}</dd></div></dl><p>{machine.summary}</p></div>
 }
 
 function MachineDialog() {
   const s=useEditor(),[error,setError]=useState(''),[working,setWorking]=useState(false)
   const [appearance,setAppearance]=useState<Appearance|'auto'>('auto'),[description,setDescription]=useState(''),[name,setName]=useState('')
   const [file,setFile]=useState<File|null>(null),[unit,setUnit]=useState<DxfUnit|''>(''),[imported,setImported]=useState<ImportedMachine|null>(null),[importBusy,setImportBusy]=useState(false)
+  const [manual,setManual]=useState({length:'',width:'',height:''}),[dragging,setDragging]=useState(false)
   const dxf=file?.name.toLowerCase().endsWith('.dxf')
+  const selectFile=(next:File|null)=>{
+    setDragging(false)
+    if(next&&!/\.(dxf|glb|step|stp)$/i.test(next.name)){setError('Choose a DXF, STEP or GLB file.');return}
+    if(next===file)return
+    setImported(null);setImportBusy(!!next);setFile(next);setUnit('');setError('')
+    if(next&&!name.trim())setName(next.name.replace(/\.[^.]+$/,'').slice(0,100))
+  }
+  const changeUnit=(value:DxfUnit|'')=>{
+    if(value===unit)return
+    setImported(null);setImportBusy(true);setUnit(value)
+  }
+  const suggested=appearanceOptions[appearance==='auto'?inferAppearance(name,description):appearance]
+  let preview=imported
+  try {
+    const length=imported?.length??parseLength(manual.length),width=imported?.width??parseLength(manual.width)
+    const height=imported?.height??(manual.height.trim()?parseLength(manual.height):undefined)
+    if(length&&width&&(!file||imported))preview={...imported,length,width,height,summary:imported?.summary??`3D appearance: ${suggested}.`}
+  }catch { /* Keep showing imported dimensions if manual dimensions are incomplete. */ }
   useEffect(()=>{
     setImported(null)
     if(!file){setImportBusy(false);return}
@@ -94,22 +113,29 @@ function MachineDialog() {
       if(ok){useEditor.setState({dialog:null});if(data.get('place'))placeMachine(id);else s.notify('Machine card saved to your library.')}
     }catch(e){setError(e instanceof Error?e.message:'Check the machine card.')}
   }
-  return <Modal title="Create a machine card" description="A name and two sizes are all you need to get started."><form onSubmit={submit} className="modal-form">
+  return <Modal title="Create a machine card" description="Enter dimensions or import a CAD file, then review the footprint." wide className="machine-dialog"><form onSubmit={submit} className="modal-form" aria-busy={importBusy}>
+    <div className="machine-dialog-body"><div className="machine-fields machine-geometry-fields">
     <label className="field"><span>Machine name</span><input name="name" value={name} onChange={e=>setName(e.target.value)} required autoFocus maxLength={100} placeholder="e.g. CNC turning centre"/></label>
-    <details className="cad-import"><summary>Import CAD geometry</summary><label className="field"><span>Machine CAD file</span><input key={file?'picked':'empty'} type="file" accept=".dxf,.glb,.step,.stp" onChange={e=>{const next=e.target.files?.[0]??null;setFile(next);setUnit('');setError('');if(next&&!name.trim())setName(next.name.replace(/\.[^.]+$/,'').slice(0,100))}}/></label>
-      {file&&<div className="cad-file-row"><span>{file.name}</span><button type="button" className="text-button" onClick={()=>{setFile(null);setImported(null);setError('')}}>Remove file</button></div>}
-      {dxf&&<label className="field"><span>DXF drawing units</span><select value={unit} onChange={e=>setUnit(e.target.value as DxfUnit|'')}><option value="">Use file units</option>{DXF_UNITS.map(choice=><option key={choice.value} value={choice.value}>{choice.label}</option>)}</select></label>}
-      {importBusy&&<p role="status">Reading CAD geometry…</p>}{imported&&<FootprintPreview machine={imported}/>}
-      <p className="field-hint">DXF requires one closed straight outline. Use STEP or a self-contained GLB for 3D geometry.</p>
+    <details className="cad-import"><summary><FileUp size={18} aria-hidden="true"/>Import CAD geometry</summary><label className={`cad-dropzone ${dragging?'dragging':''}`} onDragOver={e=>{e.preventDefault();setDragging(true)}} onDragLeave={()=>setDragging(false)} onDrop={e=>{e.preventDefault();setDragging(false);if(e.dataTransfer.files.length!==1){setError('Drop one CAD file at a time.');return}selectFile(e.dataTransfer.files[0])}}>
+      <FileUp size={22} aria-hidden="true"/><span><strong>{file?'Choose another file':'Choose or drop a CAD file'}</strong><small>DXF, STEP, GLB</small></span><input aria-label="Machine CAD file" type="file" accept=".dxf,.glb,.step,.stp" onChange={e=>{const next=e.target.files?.[0];if(next)selectFile(next);e.target.value=''}}/>
+    </label>
+      {file&&<div className="cad-file-row"><span>{file.name}</span><button type="button" className="text-button" onClick={()=>selectFile(null)}>Remove file</button></div>}
+      {dxf&&<label className="field"><span>DXF drawing units</span><select value={unit} onChange={e=>changeUnit(e.target.value as DxfUnit|'')}><option value="">Use file units</option>{DXF_UNITS.map(choice=><option key={choice.value} value={choice.value}>{choice.label}</option>)}</select></label>}
+      <p className="field-hint">Use a closed, straight DXF outline for a 2D footprint. STEP and self-contained GLB provide 3D geometry.</p>
     </details>
-    <div className="three-fields"><label className="field"><span>Length</span><input name="length" key={`l${imported?.length??''}`} defaultValue={imported?.length} readOnly={!!imported} required placeholder="2500 mm"/></label><label className="field"><span>Width</span><input name="width" key={`w${imported?.width??''}`} defaultValue={imported?.width} readOnly={!!imported} required placeholder="1000 mm"/></label><label className="field"><span>Height (optional)</span><input name="height" key={`h${imported?.height??''}`} defaultValue={imported?.height} readOnly={imported?.height!==undefined} placeholder="1400 mm"/></label></div>
+    <div className="three-fields"><label className="field"><span>Length</span><input name="length" value={imported?.length??manual.length} onChange={e=>setManual({...manual,length:e.target.value})} readOnly={!!imported} required placeholder="2500 mm"/></label><label className="field"><span>Width</span><input name="width" value={imported?.width??manual.width} onChange={e=>setManual({...manual,width:e.target.value})} readOnly={!!imported} required placeholder="1000 mm"/></label><label className="field"><span>Height (optional)</span><input name="height" value={imported?.height??manual.height} onChange={e=>setManual({...manual,height:e.target.value})} readOnly={imported?.height!==undefined} placeholder="1400 mm"/></label></div>
+    {error&&<p className="inline-error" role="alert">{error}</p>}
+    </div><aside className="machine-preview" aria-labelledby="machine-preview-title"><h3 id="machine-preview-title">Plan footprint</h3>
+      {importBusy?<div className="machine-preview-empty" role="status"><LoaderCircle size={24} className="spin"/>Reading CAD geometry…</div>:preview?<FootprintPreview machine={preview} fromCad={!!imported}/>:<div className="machine-preview-empty"><Box size={23} aria-hidden="true"/><p>{file?'Check the file or drawing units to preview the footprint.':'Enter a length and width to preview the footprint.'}</p></div>}
+      {preview&&!preview.height&&<p className="field-hint">The 3D view uses a 1,200 mm display height until you enter one.</p>}
+    </aside><div className="machine-fields machine-extra-fields">
     <div className="two-fields"><label className="field"><span>Power (kW, optional)</span><input name="power" inputMode="decimal" placeholder="7.5"/></label><label className="field"><span>Weight (kg, optional)</span><input name="weight" inputMode="decimal" placeholder="1200"/></label></div>
     <button type="button" className="expand-button" aria-expanded={working} aria-controls="machine-working-space" onClick={()=>setWorking(!working)}><Plus size={15}/>Working space</button>
     <div id="machine-working-space" className={`working-fields ${working?'':'visually-collapsed'}`}><div className="two-fields">{[['front','600'],['back','300'],['left','300'],['right','300']].map(([name,value])=><label className="field" key={name}><span>{name[0].toUpperCase()+name.slice(1)}</span><input name={name} defaultValue={value+' mm'}/></label>)}</div></div>
     <label className="field"><span>Description (optional)</span><textarea name="note" rows={2} maxLength={2000} value={description} onChange={e=>setDescription(e.target.value)} placeholder="e.g. Open frame hydraulic press with a steel work table"/></label>
     {!file&&<label className="field"><span>3D appearance</span><select value={appearance} onChange={e=>setAppearance(e.target.value as Appearance|'auto')}><option value="auto">Suggested: {appearanceOptions[inferAppearance(name,description)]}</option>{Object.entries(appearanceOptions).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select><small className="muted">The preview model follows your dimensions.</small></label>}
-    <label className="check-label"><input type="checkbox" name="place" defaultChecked/>Place on the current plan</label>
-    {error&&<p className="inline-error" role="alert">{error}</p>}<div className="modal-footer"><span className="muted">Saved on this computer</span><button className="primary-button" type="submit" disabled={importBusy||!!file&&!imported}>Save machine card</button></div>
+    </div></div>
+    <div className="modal-footer"><label className="check-label"><input type="checkbox" name="place" defaultChecked/>Place on the current plan</label><button className="primary-button" type="submit" disabled={importBusy||!!file&&!imported}>Save machine card</button></div>
   </form></Modal>
 }
 function MeasurementsDialog() {

@@ -1,16 +1,77 @@
-.view3d-controls{position:absolute;top:14px;right:16px;z-index:4;display:flex;gap:6px}
-.view3d-controls [aria-pressed=true]{background:var(--blue-soft);border-color:var(--blue);color:var(--blue)}
-.walk-controls{display:flex;position:absolute;right:16px;bottom:64px;gap:4px;z-index:4;background:var(--paper);border:1px solid var(--rule);border-radius:7px;padding:4px;touch-action:none}
-.walk-controls .icon-button{width:38px;height:38px}
-.walk-controls .icon-button:active{color:var(--blue);background:var(--blue-soft)}
-.cad-import{border:1px solid var(--rule);border-radius:7px;padding:11px 13px;background:var(--subtle)}
-.cad-import summary{cursor:pointer;font-weight:600;font-size:12px}
-.cad-import .field,.cad-import [role=status]{margin-top:13px}
-.cad-file-row{display:flex;justify-content:space-between;align-items:center;gap:9px;margin:8px 0;color:var(--muted);font-size:11px}
-.cad-file-row>span{min-width:0;overflow-wrap:anywhere}
-.cad-file-row>button{white-space:nowrap;padding:6px}
-.cad-preview{display:grid;grid-template-columns:112px 1fr;align-items:center;gap:13px;margin-top:14px;background:var(--paper);border:1px solid var(--rule);border-radius:5px;padding:10px}
-.cad-preview svg{width:112px;height:68px}
-.cad-preview strong{font-size:11px}
-.cad-preview p{margin-top:4px;font-size:10px;line-height:1.55;color:var(--muted)}
-@media(max-width:680px){.view3d-controls{top:27px;right:9px}.view3d-controls button{font-size:9px;padding:6px 8px}.walk-controls{right:9px;bottom:68px}}
+.view3d-topbar,.view3d-bottom {
+  position:absolute; z-index:4; left:16px; right:16px;
+  display:flex; align-items:center; justify-content:space-between; gap:12px; pointer-events:none;
+}
+.view3d-topbar { top:16px }
+.view3d-bottom { bottom:16px; align-items:flex-end }
+.view3d>.view3d-bottom:last-child { height:auto }
+.view3d-context,.view3d-controls,.view3d-instructions,.walk-controls {
+  border:1px solid var(--rule); border-radius:8px; background:var(--paper); box-shadow:var(--shadow);
+}
+.view3d-context { display:grid; gap:4px; padding:8px 12px; font-size:13px }
+.view3d-context span { font-size:12px; color:var(--muted) }
+.view3d-controls { display:flex; gap:3px; padding:3px; pointer-events:auto }
+.view3d-controls .outline-button { min-height:44px; font-size:12px; border-color:transparent; box-shadow:none; padding:8px 12px }
+.view3d-controls [aria-pressed=true] { background:var(--blue-soft); border-color:var(--blue); color:var(--blue); font-weight:600 }
+[data-theme=dark] .view3d-controls [aria-pressed=true] { color:#a7c2ff }
+.view3d-instructions { margin:0; padding:10px 12px; color:var(--muted); font-size:12px; line-height:1.4 }
+.walk-controls { display:grid; grid-template-columns:repeat(4,44px); gap:3px; padding:3px; touch-action:none; pointer-events:auto }
+.walk-controls .icon-button { width:44px; height:44px; border:1px solid var(--rule); color:var(--ink) }
+.walk-controls .icon-button:active { color:var(--blue); background:var(--blue-soft) }
+.coordinate-readout { color:#617085; font-size:10px }
+[data-theme=dark] .coordinate-readout { color:var(--muted) }
+
+.modal.machine-dialog { width:860px }
+.machine-dialog .modal-heading { padding:20px 24px 16px }
+.machine-dialog .modal-heading h2 { font-size:21px }
+.machine-dialog .modal-heading p { font-size:16px; line-height:1.45 }
+.machine-dialog .modal-heading .icon-button { width:44px; height:44px }
+.machine-dialog .modal-form { padding:0; gap:0 }
+.machine-dialog-body { display:grid; grid-template-columns:minmax(0,1.55fr) minmax(220px,1fr); grid-template-areas:'geometry preview' 'extra preview'; align-items:start; gap:16px 24px; padding:22px 24px }
+.machine-geometry-fields { grid-area:geometry }
+.machine-extra-fields { grid-area:extra }
+.machine-fields { min-width:0; display:flex; flex-direction:column; gap:15px }
+.machine-dialog .field>span { font-size:13px; font-weight:500 }
+.machine-dialog .field>input,.machine-dialog .field>textarea,.machine-dialog .field>select { min-height:44px; font-size:14px }
+.machine-dialog .field>input[readonly] { background:var(--subtle); border-color:var(--rule) }
+.machine-dialog .modal-footer { position:sticky; bottom:0; z-index:2; background:var(--paper); padding:12px 24px; margin:0 }
+.machine-dialog .modal-footer .primary-button,.machine-dialog .modal-footer .check-label { min-height:44px; font-size:13px }
+.machine-dialog .modal-footer .check-label { padding:2px 4px }
+.machine-dialog .expand-button { min-height:28px; font-size:13px }
+.machine-dialog .inline-error { font-size:13px; line-height:1.45 }
+.machine-dialog .field-hint { font-size:13px; line-height:1.5 }
+.cad-import { border:1px solid var(--rule); border-radius:7px; padding:0 12px; background:var(--subtle) }
+.cad-import summary { display:flex; align-items:center; gap:9px; min-height:44px; cursor:pointer; font-weight:600; font-size:14px; list-style:none }
+.cad-import summary::-webkit-details-marker { display:none }
+.cad-import summary::after { content:''; display:block; width:8px; height:8px; margin-left:auto; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor; transform:rotate(45deg); margin-bottom:3px }
+.cad-import[open] summary::after { transform:rotate(225deg); margin-top:6px }
+.cad-import[open] { padding-bottom:12px }
+.cad-import .field { margin-top:12px }
+.cad-dropzone { position:relative; display:flex; align-items:center; justify-content:center; gap:12px; min-height:75px; padding:10px; border:1px dashed var(--muted); border-radius:6px; background:var(--paper); cursor:pointer }
+.cad-dropzone input { position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer }
+.cad-dropzone:focus-within,.cad-dropzone.dragging { outline:2px solid var(--blue); outline-offset:2px; background:var(--blue-soft) }
+.cad-dropzone strong { font-size:14px }
+.cad-dropzone small { display:block; margin-top:4px; font-size:12px; color:var(--muted) }
+.cad-file-row { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:7px; color:var(--muted); font-size:13px }
+.cad-file-row>span { min-width:0; overflow-wrap:anywhere }
+.cad-file-row>button { min-height:44px; white-space:nowrap; font-size:13px; padding:8px }
+.machine-preview { grid-area:preview; min-width:0; padding:15px; border:1px solid var(--rule); border-radius:8px; background:var(--subtle) }
+.machine-preview h3 { font-size:15px; margin-bottom:12px }
+.machine-preview-empty { min-height:158px; display:grid; align-content:center; justify-items:center; gap:10px; padding:12px; text-align:center; background:var(--paper); border:1px solid var(--rule); border-radius:6px; color:var(--muted); font-size:14px; line-height:1.45 }
+.cad-preview svg { display:block; width:100%; height:158px; border:1px solid var(--rule); border-radius:6px; background:var(--paper) }
+.cad-preview dl { display:grid; gap:7px; margin:12px 0; font-size:13px }
+.cad-preview dl div { display:flex; justify-content:space-between; gap:8px }
+.cad-preview dt,.cad-preview p { color:var(--muted) }
+.cad-preview dd { margin:0; font-weight:600; white-space:nowrap; font-variant-numeric:tabular-nums }
+.cad-preview p { margin:0; font-size:13px; line-height:1.5 }
+@media(max-width:680px){
+  .view3d-topbar,.view3d-bottom { left:9px; right:9px; flex-wrap:wrap; gap:8px }
+  .view3d-topbar { top:10px }
+  .view3d-bottom { bottom:10px; flex-direction:column-reverse; align-items:flex-end }
+  .view3d-context { font-size:12px }
+  .view3d-instructions { font-size:11px }
+  .machine-dialog-body { grid-template-columns:1fr; grid-template-areas:'geometry' 'preview' 'extra'; gap:16px; padding:16px }
+  .machine-dialog .modal-heading,.machine-dialog .modal-footer { padding-left:16px; padding-right:16px }
+  .machine-dialog .modal-footer .primary-button,.machine-dialog .modal-footer .check-label { font-size:12px }
+  .machine-dialog .three-fields { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
