@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { AlertTriangle, ArrowRight, Box, Check, Download, FilePlus2, FileUp, FolderOpen, Info, LoaderCircle, Plus, Ruler, X } from 'lucide-react'
 import { activeData, placeMachine, useEditor } from '../store'
-import { createProject, sampleProject } from '../../../data/sample'
+import { createProject, productionLineProject, sampleProject } from '../../../data/sample'
 import { categoryOf } from '../../../data/library'
 import { parseLength } from '../../core/units'
 import { distance } from '../../core/geometry'
 import { findIssues } from '../../core/issues'
 import type { Floor, Measurement, ObjectType, Point, Project } from '../../core/model'
+import { footprintPath } from '../footprintPath'
+import { FlowEditor, MarkAreaEditor } from './FlowEditor'
+import { FloorImportEditor } from './FloorImportEditor'
 import { appearanceOptions, inferAppearance, type Appearance } from '../../core/appearance'
 import { DXF_UNITS, parseDxfFootprint, type DxfUnit } from '../../core/dxf-import'
 import type { SolveResult } from '../../core/solver'
@@ -40,16 +43,18 @@ function NewProjectDialog() {
     <label className="field"><span>Floor height</span><input name="height" required defaultValue="4000 mm"/></label><p className="field-hint">Each field accepts mm, cm, m, ft and in. Wall thickness starts at 230 mm.</p>
     {error&&<p className="inline-error" role="alert">{error}</p>}
     <div className="modal-footer"><button type="button" className="outline-button" onClick={()=>void openProject()}><FolderOpen size={16}/>Open project</button><button className="primary-button" type="submit"><FilePlus2 size={16}/>Create project</button></div>
+    <button type="button" className="outline-button" onClick={()=>useEditor.setState({dialog:'import-floor'})}><FileUp size={17}/>Import floor plan</button>
     <button type="button" className="sample-link" onClick={()=>{if(s.project!==s.savedProject&&!window.confirm('Replace your unsaved project with the sample?'))return;s.load(sampleProject())}}>Explore the sample factory <ArrowRight size={14}/></button>
+    <button type="button" className="sample-link" onClick={()=>{if(s.project!==s.savedProject&&!window.confirm('Replace your unsaved project with the production line sample?'))return;s.load(productionLineProject())}}>Explore the production line <ArrowRight size={14}/></button>
   </form></Modal>
 }
-type ImportedMachine = { length: number; width: number; height?: number; outline?: Point[]; cadMesh?: ObjectType['cadMesh']; summary: string }
+type ImportedMachine = { length: number; width: number; height?: number; outline?: Point[]; footprint?: ObjectType['footprint']; cadMesh?: ObjectType['cadMesh']; summary: string }
 
 function FootprintPreview({ machine, fromCad }: {machine: ImportedMachine; fromCad: boolean}) {
   const points = machine.outline ?? [{x:0,y:0},{x:machine.length,y:0},{x:machine.length,y:machine.width},{x:0,y:machine.width}]
   const margin = Math.max(machine.length,machine.width)*.14
   return <div className="cad-preview"><svg role="img" aria-label={fromCad?'Imported plan footprint':'Entered plan footprint'} viewBox={`${-margin} ${-margin} ${machine.length+2*margin} ${machine.width+2*margin}`}>
-    <polygon points={points.map(p=>`${p.x},${p.y}`).join(' ')} fill="var(--blue-soft)" stroke="var(--blue)" strokeWidth="1.6" vectorEffect="non-scaling-stroke"/>
+    <path d={footprintPath(machine.footprint??[{outer:points,holes:[]}])} fillRule="evenodd" fill="var(--blue-soft)" stroke="var(--blue)" strokeWidth="1.6" vectorEffect="non-scaling-stroke"/>
   </svg><dl><div><dt>Length</dt><dd>{machine.length.toLocaleString()} mm</dd></div><div><dt>Width</dt><dd>{machine.width.toLocaleString()} mm</dd></div><div><dt>Height</dt><dd>{machine.height ? `${machine.height.toLocaleString()} mm` : 'Unspecified'}</dd></div></dl><p>{machine.summary}</p></div>
 }
 
@@ -91,7 +96,7 @@ function MachineDialog() {
         }else{
           const {importCadModel}=await import('../cad-model')
           const model=await importCadModel(file)
-          if(current)setImported({length:model.length,width:model.width,height:model.height,cadMesh:model.mesh,summary:'3D CAD geometry · rectangular plan envelope. Textures are not included.'})
+          if(current)setImported({length:model.length,width:model.width,height:model.height,cadMesh:model.mesh,footprint:model.footprint,summary:'Top projection of the imported 3D geometry.'})
         }
       }catch(e){if(current)setError(e instanceof Error?e.message:'The CAD file could not be read.')}
       finally{if(current)setImportBusy(false)}
@@ -109,7 +114,7 @@ function MachineDialog() {
       const powerText=String(data.get('power')||''),power=powerText?Number(powerText):undefined
       const weightText=String(data.get('weight')||''),weight=weightText?Number(weightText):undefined
       if((power!==undefined&&(!Number.isFinite(power)||power<0))||(weight!==undefined&&(!Number.isFinite(weight)||weight<0)))throw new Error('Power and weight must be positive numbers or blank.')
-      const ok=s.execute({type:'put-type',object:{id,name:name.trim(),length,width,height:height||undefined,appearance:appearance==='auto'?inferAppearance(name,description):appearance,outline:imported?.outline,cadMesh:imported?.cadMesh,powerKw:power,weightKg:weight,space:{front:parseLength(String(data.get('front'))),back:parseLength(String(data.get('back'))),left:parseLength(String(data.get('left'))),right:parseLength(String(data.get('right')))},mount:'floor',points:[],attachmentIds:[],note:description.trim()}})
+      const ok=s.execute({type:'put-type',object:{id,name:name.trim(),length,width,height:height||undefined,appearance:appearance==='auto'?inferAppearance(name,description):appearance,outline:imported?.outline,footprint:imported?.footprint,cadMesh:imported?.cadMesh,powerKw:power,weightKg:weight,space:{front:parseLength(String(data.get('front'))),back:parseLength(String(data.get('back'))),left:parseLength(String(data.get('left'))),right:parseLength(String(data.get('right')))},mount:'floor',points:[],attachmentIds:[],note:description.trim()}})
       if(ok){useEditor.setState({dialog:null});if(data.get('place'))placeMachine(id);else s.notify('Machine card saved to your library.')}
     }catch(e){setError(e instanceof Error?e.message:'Check the machine card.')}
   }
@@ -157,7 +162,10 @@ function MeasurementsDialog() {
       if(event.data.error){setError(event.data.error);return}
       const solved=event.data.result!;setResult(solved.ok?null:solved)
       if(!solved.ok){setError(solved.conflicts.length?'Some values cannot all be true. Check the red measurements. The last good map is kept.':solved.notes.join(' '));return}
-      const next:Floor={...floor,corners:solved.corners,measurements}
+      const a=corners[0],b=corners[1],axis=Math.atan2(b.y-a.y,b.x-a.x),cos=Math.cos(axis),sin=Math.sin(axis)
+      // The solver uses corner A and the first edge as its origin. Keep the map and its CAD reference in the original frame.
+      const positioned=solved.corners.map(c=>({...c,x:Math.round(a.x+c.x*cos-c.y*sin),y:Math.round(a.y+c.x*sin+c.y*cos)}))
+      const next:Floor={...floor,corners:positioned,measurements}
       if(s.execute({type:'set-floor',floor:next})){setResult(solved);useEditor.setState({fitNonce:useEditor.getState().fitNonce+1});s.notify('Building measurements applied.')}else setError('The measurements would invalidate a placed machine or opening. Move the affected objects or correct their sizes first. Your previous building is kept.')
     }
     worker.onerror=()=>{if(token===version.current){setBusy(false);setError('The measurement calculation could not finish. Your previous map is kept.')}worker.terminate()}
@@ -203,6 +211,9 @@ const shortcuts=[['Ctrl + N','New project'],['Ctrl + O','Open project'],['Ctrl +
 function HelpDialog(){return <Modal title="A few useful shortcuts" description="Every distance field accepts mixed units, including 8ft 2in."><div className="modal-form"><table className="shortcut-table"><thead><tr><th>Shortcut</th><th>Action</th></tr></thead><tbody>{shortcuts.map(([keys,action])=><tr key={keys}><td><kbd>{keys}</kbd></td><td>{action}</td></tr>)}</tbody></table><p className="field-hint">Development preview. Site drawings, advanced model imports, tiled and Hindi printing are still being built.</p></div></Modal>}
 export function Dialogs({ recovery,onRecovered }: { recovery:Project|null;onRecovered():void }){
   const dialog=useEditor(s=>s.dialog)
+  if(dialog==='flow')return <Modal title="Material flow" description="Connect machines and marked areas in the order materials move through the floor." wide><FlowEditor/></Modal>
+  if(dialog==='area')return <Modal title="Mark an area" description="Name this zone and choose how it is used."><MarkAreaEditor/></Modal>
+  if(dialog==='import-floor')return <Modal title="Import floor plan" description="Choose a DXF building outline and check its dimensions before opening it as a project." wide className="machine-dialog"><FloorImportEditor/></Modal>
   switch(dialog){case'new':return <NewProjectDialog/>;case'machine':return <MachineDialog/>;case'measure':return <MeasurementsDialog/>;case'export':return <ExportDialog/>;case'issues':return <IssuesDialog/>;case'revisions':return <RevisionsDialog/>;case'help':return <HelpDialog/>;case'recovery':return <Modal title="Restore your last session?" description="A recovery copy was found on this computer."><div className="modal-form"><div className="soft-note"><Info size={18}/><p>{recovery?.name} has unsaved work. You can restore it or start with the sample.</p></div><div className="modal-footer"><button className="outline-button" onClick={()=>{localStorage.removeItem('factory-recovery');void window.desktop?.discardRecovery();useEditor.setState({dialog:null});onRecovered()}}>Discard recovery</button><button className="primary-button" onClick={()=>{if(recovery){useEditor.getState().load(recovery);useEditor.setState({savedProject:sampleProject()})}onRecovered()}}>Restore session</button></div></div></Modal>;default:return null}
 }
 export const machineCategory=categoryOf

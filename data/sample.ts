@@ -48,3 +48,35 @@ export function sampleProject(): Project {
   layout.paths = [{ id: 'walkway-1', kind: 'walkway', width: 1200, points: [{ x: 800, y: 9400, z: 0 }, { x: 23200, y: 9400, z: 0 }] }]
   return project
 }
+
+/** Separate production-line example; the original machining sample is unchanged. */
+export function productionLineProject(): Project {
+  const project=createProject('Production line',30000,18000),layout=project.options[0].layouts.ground
+  project.buildings[0].name='Production shed'
+  const presets:[string,string,string,number,number][]=[
+    ['line-mixer','builtin-0-10','Mixer',1800,4500],
+    ['line-conveyor','builtin-0-14','Conveyor',4800,4700],
+    ['line-oven','builtin-0-11','Oven',12500,4200],
+    ['line-cooling','builtin-0-15','Cooling tunnel',17500,4500],
+    ['line-packer','builtin-0-13','Packing machine',23500,4400],
+  ]
+  layout.items=presets.map(([id,typeId,label,x,y])=>({id,typeId,label,x,y,z:0,angle:0,anchors:[],status:'existing',locked:false}))
+  layout.areas=[
+    {id:'line-production',name:'Production line',purpose:'production',outline:[{x:900,y:2600},{x:28200,y:2600},{x:28200,y:7800},{x:900,y:7800}],tags:[],isRoom:false},
+    {id:'raw-staging',name:'Raw material staging',purpose:'staging',outline:[{x:1200,y:10500},{x:7500,y:10500},{x:7500,y:16300},{x:1200,y:16300}],tags:[],isRoom:false},
+    {id:'final-packing',name:'Final packing area',purpose:'packing',outline:[{x:22400,y:10500},{x:28600,y:10500},{x:28600,y:16300},{x:22400,y:16300}],tags:[],isRoom:false},
+  ]
+  layout.paths=[{id:'line-walkway',kind:'walkway',width:1200,points:[{x:1000,y:9200,z:0},{x:29000,y:9200,z:0}]}]
+  layout.flows=[
+    {id:'flow-mix-convey',from:{kind:'item',id:'line-mixer'},to:{kind:'item',id:'line-conveyor'},label:'Mixed material'},
+    {id:'flow-convey-oven',from:{kind:'item',id:'line-conveyor'},to:{kind:'item',id:'line-oven'},label:'To oven'},
+    {id:'flow-oven-cooling',from:{kind:'item',id:'line-oven'},to:{kind:'item',id:'line-cooling'},label:'To cooling'},
+    {id:'flow-cooling-packer',from:{kind:'item',id:'line-cooling'},to:{kind:'item',id:'line-packer'},label:'To packer'},
+    {id:'flow-packer-packing',from:{kind:'item',id:'line-packer'},to:{kind:'area',id:'final-packing'},label:'Finished packs'},
+  ]
+  project.processFlow={description:'Mix material, convey to the oven, cool in the tunnel, pack, then move finished packs to the final packing area.',nodes:[
+    ...presets.map(([id],i)=>({id,kind:'step' as const,label:layout.items[i].label,x:100+i*210,y:100})),
+    {id:'final-packing',kind:'product',label:'Final packing area',x:1150,y:100},
+  ],links:layout.flows.map(flow=>({from:flow.from.id,to:flow.to.id}))}
+  return project
+}

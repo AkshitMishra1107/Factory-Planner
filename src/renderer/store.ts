@@ -1,23 +1,25 @@
 import { create } from 'zustand'
-import type { Project } from '../core/model'
+import type { Point, Project } from '../core/model'
 import type { Command } from '../core/commands'
 import { applyCommand } from '../core/commands'
 import { sampleProject } from '../../data/sample'
-import { objectTypeSchema } from '../core/files'
+import { objectTypeSchema, upgradeMachineCard } from '../core/files'
 export type Tool = 'select' | 'pan' | 'sketch' | 'route' | 'walkway' | 'area' | 'note'
-export type Dialog = 'new' | 'machine' | 'export' | 'help' | 'issues' | 'revisions' | 'measure' | 'recovery' | null
+export type Dialog = 'new' | 'machine' | 'export' | 'help' | 'issues' | 'revisions' | 'measure' | 'recovery' | 'flow' | 'area' | 'import-floor' | null
 type State = {
   project: Project; floorId: string; selected: string | null; mode: 'measure' | 'plan' | '3d'; tool: Tool;
   panel: 'library' | 'objects'; dialog: Dialog; past: Project[]; future: Project[]; savedProject: Project;
   toast: string; toastError: boolean; grid: boolean; snap: boolean; clearances: boolean; dimensions: boolean;
   theme: 'light' | 'dark'; zoom: number; fitNonce: number; saving: boolean;
-  execute(command: Command): boolean; undo(): void; redo(): void; load(project: Project): void;
+  areaDraft: Point[] | null; showFlows: boolean; showCadReference: boolean;
+  execute(command: Command): boolean; undo(): void; redo(): void; load(project: Project, unsaved?: boolean): void;
   notify(message: string, error?: boolean): void
 }
 const initial = sampleProject()
 export const useEditor = create<State>((set, get) => ({
   project: initial, floorId: initial.buildings[0].floors[0].id, selected: null, mode: 'plan', tool: 'select', panel: 'library', dialog: null,
   past: [], future: [], savedProject: initial, toast: '', toastError: false,
+  areaDraft:null, showFlows:true, showCadReference:true,
   grid: true, snap: true, clearances: false, dimensions: true, theme: localStorage.getItem('factory-theme') === 'dark' ? 'dark' : 'light', zoom: 1, fitNonce: 0, saving: false,
   execute(command) {
     try {
@@ -29,15 +31,15 @@ export const useEditor = create<State>((set, get) => ({
   },
   undo() { const s = get(); if (s.past.length) set({ project: s.past.at(-1)!, past: s.past.slice(0,-1), future: [s.project,...s.future], selected: null }) },
   redo() { const s = get(); if (s.future.length) set({ project: s.future[0], past: [...s.past,s.project], future: s.future.slice(1), selected: null }) },
-  load(project) {
+  load(project,unsaved=false) {
     try {
       const saved = JSON.parse(localStorage.getItem('factory-library') ?? '[]') as unknown[]
       if(Array.isArray(saved)) {
-        const cards = saved.map(v=>objectTypeSchema.safeParse(v)).filter(v=>v.success).map(v=>v.data!)
+        const cards = saved.flatMap(v=>{try{return [upgradeMachineCard(objectTypeSchema.parse(v))]}catch{return []}})
         project = { ...project, types: [...cards.filter(t=>!project.types.some(p=>p.id===t.id)),...project.types] }
       }
     } catch { /* A damaged personal library must not prevent opening a valid project. */ }
-    set({ project, savedProject: project, floorId: project.buildings[0].floors[0].id, selected: null, past: [], future: [], dialog: null, zoom: 1, fitNonce: get().fitNonce + 1 })
+    set({ project, savedProject: unsaved ? get().savedProject : project, floorId: project.buildings[0].floors[0].id, selected: null, past: [], future: [], dialog: null, mode:'plan',tool:'select',areaDraft:null,showFlows:true,showCadReference:true,zoom: 1, fitNonce: get().fitNonce + 1 })
   },
   notify(message, error = false) { set({ toast: message, toastError: error }) },
 }))

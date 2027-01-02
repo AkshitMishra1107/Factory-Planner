@@ -1,6 +1,9 @@
+import type { Footprint } from './footprint'
+
 export type Id = string; export type Mm = number;
 export type Point = { x: Mm; y: Mm };
 export type Line = { points: Point[]; width: Mm };
+export type CadReference = { sourceName: string; boundaryLayer: string; segments: { a: Point; b: Point; layer: string }[] };
 export type Project = {
   schemaVersion: number; id: Id; name: string; unit: 'metric' | 'imperial';
   info: { factoryName?: string; address?: string; occupier?: string; drawnBy?: string };
@@ -25,6 +28,7 @@ export type Floor = {
   id: Id; name: string; elevation: Mm; height: Mm;
   corners: Corner[]; walls: Wall[]; measurements: Measurement[];
   openings: Opening[]; columns: Column[]; stairs: Stair[];
+  cadReference?: CadReference;
   backdrop?: Backdrop;
 };
 export type Corner = { id: Id; x: Mm; y: Mm; square: 'assumed' | 'yes' | 'no' };
@@ -44,10 +48,12 @@ export type Backdrop = { assetId: Id; x: Mm; y: Mm; mmPerPixel: number;
   angle: number; opacity: number };
 export type PlanOption = { id: Id; name: string; layouts: Record<Id, Layout> };  // by floor id
 export type Layout = { items: Item[]; areas: Area[]; paths: Path[];
-  notes: Note[]; dimensions: Dimension[] };
+  notes: Note[]; dimensions: Dimension[]; flows?: MaterialLink[] };
+export type FlowEndpoint = { kind: 'item' | 'area'; id: Id };
+export type MaterialLink = { id: Id; from: FlowEndpoint; to: FlowEndpoint; via?: Point[]; label?: string };
 export type Area = { id: Id; name: string; outline: Point[];
   tags: ('hot' | 'cold' | 'clean' | 'hazardous')[];
-  isRoom: boolean; maxWorkers?: number };
+  isRoom: boolean; maxWorkers?: number; purpose?: 'production' | 'staging' | 'packing' | 'storage' | 'dispatch' };
 export type Path = { id: Id;
   kind: 'walkway'|'line'|'pipe'|'duct'|'cable'|'conveyor'|'route'|'drain'|'escape';
   points: (Point & { z: Mm })[]; width: Mm };
@@ -56,6 +62,7 @@ export type Dimension = { id: Id; from: Point; to: Point };
 export type ObjectType = {
   id: Id; name: string; length: Mm; width: Mm; height?: Mm;
   outline?: Point[];
+  footprint?: Footprint;
   appearance?: 'lathe' | 'mill' | 'press' | 'rack' | 'bench' | 'tank' | 'cabinet' | 'conveyor';
   cadMesh?: { vertices: number[]; indices: number[] };
   space: { front: Mm; back: Mm; left: Mm; right: Mm };

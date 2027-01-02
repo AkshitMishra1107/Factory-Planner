@@ -1,6 +1,7 @@
 import { PDFDocument, StandardFonts, degrees, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
 import type { Floor, Item, Layout, ObjectType, Point, Project } from '../core/model'
-import { areaM2, distance, itemOutline, signedArea } from '../core/geometry'
+import { areaM2, distance, itemFootprint, itemOutline, machineAreaM2, signedArea } from '../core/geometry'
+import { arrowHead, resolveMaterialLink } from '../core/flow'
 
 export const MM_TO_PT = 72 / 25.4
 export type DrawingKind = 'map' | 'measuring' | 'marking'
@@ -41,18 +42,12 @@ function text(page: PDFPage, font: PDFFont, value: string, x: number, y: number,
 function line(page: PDFPage, a: Point, b: Point, thickness = .6, color = ink, dashed = false): void {
   page.drawLine({ start: a, end: b, thickness, color, ...(dashed ? { dashArray: [3, 3] } : {}) })
 }
-function machineOutline(item: Item, type: ObjectType): Point[] {
-  if (!type.outline || type.outline.length < 3) return itemOutline(item, type)
-  const angle = item.angle * Math.PI / 180
-  return type.outline.map(p => ({ x: item.x + p.x * Math.cos(angle) - p.y * Math.sin(angle), y: item.y + p.x * Math.sin(angle) + p.y * Math.cos(angle) }))
-}
-
 export async function exportDrawing(project: Project, floorId: string, kind: DrawingKind, paper: 'A4' | 'A3', scale: DrawingScale): Promise<Uint8Array> {
   const { floor, layout, types, optionName } = context(project, floorId)
   const doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold)
   const width = paperMm[paper][0] * MM_TO_PT, height = paperMm[paper][1] * MM_TO_PT
   const title = kind === 'map' ? 'Factory map' : kind === 'measuring' ? 'Measuring sheet' : 'Machine marking sheet'
-  doc.setTitle(`${project.name} - ${title}`); doc.setAuthor(project.info.drawnBy || 'Factory Planner'); doc.setCreator('Factory Planner')
+  doc.setTitle(`${project.name} - ${title}`); doc.setAuthor(project.info.drawnBy || 'LayoutLab'); doc.setCreator('LayoutLab')
   const minX = Math.min(...floor.corners.map(p => p.x)), maxX = Math.max(...floor.corners.map(p => p.x))
   const minY = Math.min(...floor.corners.map(p => p.y)), maxY = Math.max(...floor.corners.map(p => p.y))
   const wallPad = Math.max(230, ...floor.walls.map(w => w.thickness))
@@ -122,15 +117,20 @@ export async function exportDrawing(project: Project, floorId: string, kind: Dra
   if (kind !== 'measuring') {
     for (const area of layout.areas) {
       const outline = area.outline.map(transform)
-      for (let i = 0; i < outline.length; i++) line(page, outline[i], outline[(i + 1) % outline.length], .35, rule, true)
+      for (let i = 0; i < outline.length; i++) line(page, outline[i], outline[(i + 1) % outline.length], area.purpose ? .7 : .35, area.purpose ? blue : rule, true)
+      text(page, font, area.name, Math.min(...outline.map(p=>p.x))+3, Math.max(...outline.map(p=>p.y))-10, 7, 115, muted)
     }
     for (const path of layout.paths) {
       for (let i = 1; i < path.points.length; i++) line(page, transform(path.points[i - 1]), transform(path.points[i]), path.kind === 'walkway' ? .7 : 1, path.kind === 'walkway' ? rule : blue, true)
     }
     layout.items.forEach((item, i) => {
-      const type = types.get(item.typeId)!, outline = machineOutline(item, type).map(transform)
+      const type = types.get(item.typeId)!, footprint = itemFootprint(item,type)
       const color = item.status === 'new' ? blue : item.status === 'removing' ? muted : ink
-      for (let j = 0; j < outline.length; j++) line(page, outline[j], outline[(j + 1) % outline.length], .7, color, item.status === 'new' || item.status === 'removing')
+      for(const region of footprint)for(const ring of [region.outer,...region.holes]){
+        const outline=ring.map(transform)
+        for(let j=0;j<outline.length;j++)line(page,outline[j],outline[(j+1)%outline.length],.7,color,item.status==='new'||item.status==='removing')
+      }
+      const outline=footprint.reduce((a,b)=>areaM2(a.outer)>=areaM2(b.outer)?a:b).outer.map(transform)
       const center = { x: outline.reduce((sum, p) => sum + p.x, 0) / outline.length, y: outline.reduce((sum, p) => sum + p.y, 0) / outline.length }
       const number = String(i + 1); text(page, bold, number, center.x - bold.widthOfTextAtSize(number, 7) / 2, center.y - 2.5, 7, 24, color)
       if (kind === 'marking') {
@@ -140,6 +140,13 @@ export async function exportDrawing(project: Project, floorId: string, kind: Dra
         line(page, transform({ x:a.x-uy*position.y, y:a.y+ux*position.y }), p, .35, rule, true)
       }
     })
+    for(const link of layout.flows??[]){
+      const route=resolveMaterialLink(layout,types,link)
+      if(!route)continue
+      const points=route.points.map(transform),head=arrowHead(points,5)
+      for(let i=1;i<points.length;i++)line(page,points[i-1],points[i],1,blue)
+      if(head){line(page,head[0],head[1],1,blue);line(page,head[1],head[2],1,blue)}
+    }
   }
   text(page, font, kind === 'measuring' ? 'Measure inside face to inside face. Blank boxes are for site readings; dashed corners are assumed square.' : 'Solid: existing  |  Dashed blue: new  |  Dashed grey: removing  |  Numbers refer to the machine table.', 48, 160, 8, width - 96, muted)
 
@@ -157,7 +164,14 @@ export async function exportDrawing(project: Project, floorId: string, kind: Dra
         : [String(i + 1), item.label, `${type.length} x ${type.width}`, type.powerKw === undefined ? 'Not entered' : `${type.powerKw}`, item.status]
     })
     if (kind === 'marking') drawTable(`Reference: corner ${floor.corners[0].id}; X along ${floor.corners[0].id}-${floor.corners[1].id}; Y perpendicular`, ['No.', 'Machine datum', 'X (mm)', 'Y (mm)', 'Angle (deg)', 'Status'], rows, [32, width - 400, 80, 80, 72, 64])
-    else drawTable('Machine schedule', ['No.', 'Machine', 'Length x width (mm)', 'Power (kW)', 'Status'], rows, [32, width - 416, 150, 98, 64])
+    else {
+      drawTable('Machine schedule', ['No.', 'Machine', 'Length x width (mm)', 'Power (kW)', 'Status'], rows, [32, width - 416, 150, 98, 64])
+      const links=(layout.flows??[]).flatMap(link=>{
+        const route=resolveMaterialLink(layout,types,link)
+        return route?[[route.fromLabel,route.toLabel,link.label??'',`${Math.round(route.distance)} mm`]]:[]
+      })
+      if(links.length)drawTable('Material flow schedule',['From','To','Material or step','Route distance'],links,[(width-172)/3,(width-172)/3,(width-172)/3,100])
+    }
   }
   pages.forEach((p, i) => footer(p, i + 1, pages.length))
   return doc.save({ useObjectStreams: false })
@@ -209,7 +223,7 @@ export function exportCsv(project: Project, floorId: string): string {
   const rows: (string | number | undefined)[][] = [['No.','Name','Type','Length (mm)','Width (mm)','Height (mm)','X (mm)','Y (mm)','Angle (deg)','Power (kW)','Weight (kg)','Footprint (m2)','Status','Floor']]
   layout.items.forEach((item, i) => {
     const type = types.get(item.typeId)!, pos = markingPosition(item, floor)
-    rows.push([i + 1,item.label,type.name,type.length,type.width,type.height,pos.x,pos.y,pos.angle,type.powerKw,type.weightKg,+(type.length * type.width / 1e6).toFixed(4),item.status,floor.name])
+    rows.push([i + 1,item.label,type.name,type.length,type.width,type.height,pos.x,pos.y,pos.angle,type.powerKw,type.weightKg,+machineAreaM2(type).toFixed(4),item.status,floor.name])
   })
   return '\uFEFF' + rows.map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n'
 }
@@ -229,10 +243,11 @@ export function exportDxf(project: Project, floorId: string): string {
     pair(0,'TEXT'); pair(8,layer); pair(10,n(p.x)); pair(20,n(p.y)); pair(30,0); pair(40,height); pair(1,clean(value)); pair(50,0)
   }
   pair(0,'SECTION'); pair(2,'HEADER'); pair(9,'$ACADVER'); pair(1,'AC1015'); pair(9,'$INSUNITS'); pair(70,4); pair(9,'$MEASUREMENT'); pair(70,1); pair(0,'ENDSEC')
-  pair(0,'SECTION'); pair(2,'TABLES'); pair(0,'TABLE'); pair(2,'LAYER'); pair(70,13)
-  const layers: [string,number][] = [['WALLS',7],['OPENINGS',4],['COLUMNS',8],['MACHINES_EXISTING',7],['MACHINES_NEW',5],['MACHINES_MOVING',3],['MACHINES_REMOVING',8],['WORKING_SPACE',30],['AREAS',9],['PATHS',4],['FOUNDATIONS',6],['POINTS',2],['TEXT',7]]
+  const layers: [string,number][] = [['WALLS',7],['OPENINGS',4],['COLUMNS',8],['MACHINES_EXISTING',7],['MACHINES_NEW',5],['MACHINES_MOVING',3],['MACHINES_REMOVING',8],['WORKING_SPACE',30],['AREAS',9],['PATHS',4],['FOUNDATIONS',6],['POINTS',2],['TEXT',7],['MATERIAL_FLOW',5],['FLOOR_MARKINGS',4],['CAD_REFERENCE',8]]
+  pair(0,'SECTION'); pair(2,'TABLES'); pair(0,'TABLE'); pair(2,'LAYER'); pair(70,layers.length)
   for (const [name,color] of layers) { pair(0,'LAYER'); pair(2,name); pair(70,0); pair(62,color); pair(6,'CONTINUOUS') }
   pair(0,'ENDTAB'); pair(0,'ENDSEC'); pair(0,'SECTION'); pair(2,'ENTITIES')
+  for(const segment of floor.cadReference?.segments??[])polyline([segment.a,segment.b],'CAD_REFERENCE',false)
   for (const wall of floor.walls) {
     const a = floor.corners.find(c => c.id === wall.a), b = floor.corners.find(c => c.id === wall.b)
     if (!a || !b) continue
@@ -252,11 +267,20 @@ export function exportDxf(project: Project, floorId: string): string {
     const angle = c.angle*Math.PI/180
     polyline([{x:0,y:0},{x:c.width,y:0},{x:c.width,y:c.depth},{x:0,y:c.depth}].map(p=>({x:c.x+p.x*Math.cos(angle)-p.y*Math.sin(angle),y:c.y+p.x*Math.sin(angle)+p.y*Math.cos(angle)})),'COLUMNS')
   }
-  for (const area of layout.areas) { polyline(area.outline,'AREAS'); label(area.name,area.outline[0]) }
+  for (const area of layout.areas) { polyline(area.outline,area.purpose?'FLOOR_MARKINGS':'AREAS'); label(area.name,area.outline[0]) }
   for (const path of layout.paths) polyline(path.points,'PATHS',false)
+  for(const link of layout.flows??[]){
+    const route=resolveMaterialLink(layout,types,link)
+    if(!route)continue
+    polyline(route.points,'MATERIAL_FLOW',false)
+    const head=arrowHead(route.points,250)
+    if(head)polyline(head,'MATERIAL_FLOW',false)
+    if(link.label)label(link.label,route.points[0],'MATERIAL_FLOW',140)
+  }
   layout.items.forEach((item,i) => {
     const type = types.get(item.typeId)!, layer = `MACHINES_${item.status.toUpperCase()}`
-    polyline(machineOutline(item,type),layer); polyline(itemOutline(item,type,true),'WORKING_SPACE'); label(`${i+1}. ${item.label}`,{x:item.x,y:item.y-250})
+    for(const region of itemFootprint(item,type))for(const ring of [region.outer,...region.holes])polyline(ring,layer)
+    polyline(itemOutline(item,type,true),'WORKING_SPACE'); label(`${i+1}. ${item.label}`,{x:item.x,y:item.y-250})
     const angle = item.angle*Math.PI/180
     const place = (p: Point): Point => ({x:item.x+p.x*Math.cos(angle)-p.y*Math.sin(angle),y:item.y+p.x*Math.sin(angle)+p.y*Math.cos(angle)})
     if (type.foundation) {

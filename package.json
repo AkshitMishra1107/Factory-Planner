@@ -30,6 +30,7 @@
     "lucide-react": "^0.562.0",
     "occt-import-js": "0.0.23",
     "pdf-lib": "^1.17.1",
+    "polygon-clipping": "0.15.7",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-konva": "^19.2.0",
@@ -62,7 +63,7 @@
   },
   "build": {
     "appId": "com.factoryplanner.desktop",
-    "productName": "Factory Planner",
+    "productName": "LayoutLab",
     "directories": { "output": "release" },
     "files": ["out/**/*", "package.json"],
     "win": { "target": "nsis" },

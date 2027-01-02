@@ -1,10 +1,11 @@
 import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { OrbitControls } from '@react-three/drei'
+import { Line, OrbitControls } from '@react-three/drei'
 import { DoubleSide, Shape } from 'three'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Footprints, Rotate3D } from 'lucide-react'
 import { activeData, useEditor } from '../store'
-import { distance, itemOutline, pointInPolygon } from '../../core/geometry'
+import { distance, itemFootprint, itemOutline, pointInPolygon, ringFootprint } from '../../core/geometry'
+import { arrowHead, resolveMaterialLink } from '../../core/flow'
 import type { Floor, Point } from '../../core/model'
 import { MachineModel } from './MachineModel'
 
@@ -87,7 +88,7 @@ function WalkingCamera({ spawn, canWalk, keys, onExit, turn }: { spawn: Point; c
 }
 
 function Scene({ walking, keys, exit, turn }: {walking:boolean;keys:Set<string>;exit():void;turn:{yaw:number;pitch:number}}) {
-  const project=useEditor(s=>s.project),floorId=useEditor(s=>s.floorId),selected=useEditor(s=>s.selected)
+  const project=useEditor(s=>s.project),floorId=useEditor(s=>s.floorId),selected=useEditor(s=>s.selected),showFlows=useEditor(s=>s.showFlows)
   const {floor,layout}=activeData(project,floorId)
   const bounds=useMemo(()=>{
     const x=floor.corners.map(p=>p.x),y=floor.corners.map(p=>p.y)
@@ -115,10 +116,15 @@ function Scene({ walking, keys, exit, turn }: {walking:boolean;keys:Set<string>;
     return [{id:`${path.id}-${i}`,x:(from.x+to.x)/2000,z:(from.y+to.y)/2000,length:length/1000,width:path.width/1000,yaw}]
   })),[layout.paths])
   const obstacles=useMemo(()=>[
-    ...layout.items.filter(item=>item.status!=='removing'&&types.has(item.typeId)).map(item=>itemOutline(item,types.get(item.typeId)!)),
-    ...floor.columns.map(c=>itemOutline({x:c.x,y:c.y,angle:c.angle} as Parameters<typeof itemOutline>[0],{length:c.width,width:c.depth} as Parameters<typeof itemOutline>[1])),
+    ...layout.items.filter(item=>item.status!=='removing'&&types.has(item.typeId)).flatMap(item=>itemFootprint(item,types.get(item.typeId)!)),
+    ...floor.columns.flatMap(c=>ringFootprint(itemOutline({x:c.x,y:c.y,angle:c.angle} as Parameters<typeof itemOutline>[0],{length:c.width,width:c.depth} as Parameters<typeof itemOutline>[1]))),
   ],[layout.items,floor.columns,types])
-  const canWalk=(p:Point)=>pointInPolygon(p,floor.corners) && !floor.corners.some((q,i)=>segmentDistance(p,q,floor.corners[(i+1)%floor.corners.length])<220) && !obstacles.some(poly=>pointInPolygon(p,poly)||poly.some((q,i)=>segmentDistance(p,q,poly[(i+1)%poly.length])<220)) && !walls.some(w=>w.atEye&&segmentDistance(p,w.edge[0],w.edge[1])<220+w.size[2]*500)
+  const flows=useMemo(()=>(layout.flows??[]).flatMap(link=>{
+    const route=resolveMaterialLink(layout,types,link)
+    return route?[{id:link.id,points:route.points,head:arrowHead(route.points,340)}]:[]
+  }),[layout,types])
+  const atFloor=(points:Point[])=>points.map(p=>[p.x/1000,.019,p.y/1000] as [number,number,number])
+  const canWalk=(p:Point)=>pointInPolygon(p,floor.corners) && !floor.corners.some((q,i)=>segmentDistance(p,q,floor.corners[(i+1)%floor.corners.length])<220) && !obstacles.some(poly=>(pointInPolygon(p,poly.outer)&&!poly.holes.some(hole=>pointInPolygon(p,hole)))||[poly.outer,...poly.holes].some(ring=>ring.some((q,i)=>segmentDistance(p,q,ring[(i+1)%ring.length])<220))) && !walls.some(w=>w.atEye&&segmentDistance(p,w.edge[0],w.edge[1])<220+w.size[2]*500)
   let spawn=center, found=canWalk(center)
   if(walking&&!found)for(let y=1;y<25&&!found;y++)for(let x=1;x<25&&!found;x++){
     const trial={x:bounds.left+(bounds.right-bounds.left)*x/25,y:bounds.top+(bounds.bottom-bounds.top)*y/25}
@@ -136,6 +142,8 @@ function Scene({ walking, keys, exit, turn }: {walking:boolean;keys:Set<string>;
       <mesh rotation={[-Math.PI/2,0,0]}><planeGeometry args={[mark.length,mark.width]}/><meshStandardMaterial color="#879fa5" roughness={.96}/></mesh>
       {[-1,1].map(side=><mesh key={side} position={[0,.002,side*mark.width/2]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[mark.length,.045]}/><meshStandardMaterial color="#d8b169" roughness={.85}/></mesh>)}
     </group>)}
+    {layout.areas.filter(area=>area.purpose).map(area=><Line key={area.id} points={atFloor([...area.outline,area.outline[0]])} color="#24628e" lineWidth={2}/>)}
+    {showFlows&&flows.map(flow=><group key={flow.id}><Line points={atFloor(flow.points)} color="#215883" lineWidth={2.5}/>{flow.head&&<Line points={atFloor(flow.head)} color="#215883" lineWidth={2.5}/>}</group>)}
     {walls.filter(w=>walking||w.position[1]-w.size[1]/2<.01).map(w=><mesh key={w.key} position={walking?w.position:[w.position[0],Math.min(.65,w.size[1])/2,w.position[2]]} rotation={[0,w.rotation,0]}><boxGeometry args={[w.size[0],walking?w.size[1]:Math.min(.65,w.size[1]),w.size[2]]}/><meshStandardMaterial color={walking?'#d1dbdb':'#9eafb9'} transparent={!walking} opacity={walking?1:.56}/></mesh>)}
     {floor.columns.map(c=><group key={c.id} position={[c.x/1000,0,c.y/1000]} rotation={[0,-c.angle*Math.PI/180,0]}><mesh position={[c.width/2000,floor.height/2000,c.depth/2000]}>{c.shape==='round'?<cylinderGeometry args={[c.width/2000,c.width/2000,floor.height/1000,16]}/>:<boxGeometry args={[c.width/1000,floor.height/1000,c.depth/1000]}/>}<meshStandardMaterial color="#657884"/></mesh></group>)}
     {layout.items.filter(item=>item.status!=='removing').map(item=>{const type=types.get(item.typeId);return type&&<MachineModel key={item.id} item={item} type={type} selected={item.id===selected}/>})}

@@ -3,10 +3,12 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { z } from 'zod'
 import occtRuntimeUrl from 'occt-import-js/dist/occt-import-js.js?url'
 import occtWasmUrl from 'occt-import-js/dist/occt-import-js.wasm?url'
+import { projectMeshFootprint, validateFootprint, type Footprint } from '../core/footprint'
 
 export type ImportedCadModel = {
   length: number; width: number; height: number
   mesh: { vertices: number[]; indices: number[] }
+  footprint: Footprint
 }
 
 const MAX_FILE_BYTES = 64 * 1024 * 1024
@@ -43,7 +45,7 @@ type GltfDocument = z.infer<typeof gltfSchema>
 
 /** GLB geometry is metres per glTF 2.0. Returned geometry and dimensions are millimetres. */
 export async function importCadModel(file: File): Promise<ImportedCadModel> {
-  if (/\.(step|stp)$/i.test(file.name)) return importStepModel(file)
+  if (/\.(step|stp)$/i.test(file.name)) { const model=await importStepModel(file); return {...model,footprint:await projectTop(model.mesh)} }
   if (!/\.glb$/i.test(file.name)) throw new Error('Choose a binary glTF (.glb) or STEP (.step, .stp) model.')
   if (file.size === 0 || file.size > MAX_FILE_BYTES) throw new Error('Choose a GLB file smaller than 64 MB.')
   const bytes = await file.arrayBuffer()
@@ -102,7 +104,8 @@ export async function importCadModel(file: File): Promise<ImportedCadModel> {
     // Align the stored mesh with the whole-mm card dimensions. This correction
     // is at most half a millimetre and prevents an apparent outside footprint.
     for (let i = 0; i < vertices.length; i++) vertices[i] = +((vertices[i]-min[i%3])*rounded[i%3]/spans[i%3]).toFixed(4)
-    return { length: rounded[0], width: rounded[2], height: rounded[1], mesh: { vertices,indices } }
+    const mesh={vertices,indices}
+    return { length: rounded[0], width: rounded[2], height: rounded[1], mesh, footprint:await projectTop(mesh) }
   } finally {
     const geometries = new Set<import('three').BufferGeometry>(), materials = new Set<import('three').Material>()
     for (const root of scene.scenes) root.traverse(object => { if (object instanceof Mesh) { geometries.add(object.geometry); for (const material of Array.isArray(object.material)?object.material:[object.material]) materials.add(material) } })
@@ -110,7 +113,7 @@ export async function importCadModel(file: File): Promise<ImportedCadModel> {
   }
 }
 
-async function importStepModel(file: File): Promise<ImportedCadModel> {
+async function importStepModel(file: File): Promise<Omit<ImportedCadModel,'footprint'>> {
   if (file.size===0 || file.size>16*1024*1024) throw new Error('Choose a STEP file smaller than 16 MB.')
   const bytes=await file.arrayBuffer()
   const header=new TextDecoder().decode(new Uint8Array(bytes,0,Math.min(bytes.byteLength,2048)))
@@ -118,11 +121,23 @@ async function importStepModel(file: File): Promise<ImportedCadModel> {
   if (typeof Worker==='undefined') throw new Error('STEP import requires a browser with Web Worker support.')
   const worker=new Worker(new URL('./cad-step.worker.ts',import.meta.url),{type:'classic'})
   return new Promise((resolve,reject)=>{
-    const finish=(error?:string,model?:ImportedCadModel)=>{clearTimeout(timeout);worker.terminate();if(error)reject(new Error(error));else if(model)resolve(model);else reject(new Error('The STEP reader returned no geometry.'))}
+    const finish=(error?:string,model?:Omit<ImportedCadModel,'footprint'>)=>{clearTimeout(timeout);worker.terminate();if(error)reject(new Error(error));else if(model)resolve(model);else reject(new Error('The STEP reader returned no geometry.'))}
     const timeout=setTimeout(()=>finish('The STEP import took longer than 45 seconds. Simplify the model and try again.'),45000)
     worker.onerror=()=>finish('The local STEP reader could not start. Reload the app and try again.')
-    worker.onmessage=(event:MessageEvent<{error?:string;model?:ImportedCadModel}>)=>finish(event.data.error,event.data.model)
+    worker.onmessage=(event:MessageEvent<{error?:string;model?:Omit<ImportedCadModel,'footprint'>}>)=>finish(event.data.error,event.data.model)
     worker.postMessage({bytes,runtime:new URL(occtRuntimeUrl,window.location.href).href,wasm:new URL(occtWasmUrl,window.location.href).href},[bytes])
+  })
+}
+
+async function projectTop(mesh:ImportedCadModel['mesh']):Promise<Footprint>{
+  if(typeof Worker==='undefined')return projectMeshFootprint(mesh)
+  const worker=new Worker(new URL('./cad-projection.worker.ts',import.meta.url),{type:'module'})
+  return new Promise((resolve,reject)=>{
+    const finish=(error?:string,footprint?:Footprint)=>{clearTimeout(timeout);worker.terminate();if(error)reject(new Error(error));else if(footprint){try{validateFootprint(footprint);resolve(footprint)}catch(e){reject(e)}}else reject(new Error('The CAD projector returned no actual footprint.'))}
+    const timeout=setTimeout(()=>finish('Top projection exceeded 30 seconds. Simplify the CAD model; no rectangle has been substituted.'),30000)
+    worker.onerror=()=>finish('The local CAD projection worker could not start. Reload and try again.')
+    worker.onmessage=(event:MessageEvent<{footprint?:Footprint;error?:string}>)=>finish(event.data.error,event.data.footprint)
+    worker.postMessage({mesh})
   })
 }
 

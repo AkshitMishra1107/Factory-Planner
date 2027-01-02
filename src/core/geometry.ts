@@ -1,10 +1,11 @@
 import type { Item, ObjectType, Point } from './model'
+import { footprintAreaM2, footprintWithin, transformFootprint, type Footprint } from './footprint'
 export const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y)
 export function signedArea(points: Point[]): number {
   return points.reduce((sum, p, i) => { const q = points[(i + 1) % points.length]; return sum + p.x * q.y - q.x * p.y }, 0) / 2
 }
 export const areaM2 = (points: Point[]): number => Math.abs(signedArea(points)) / 1e6
-export const machineAreaM2 = (type: ObjectType): number => type.outline ? areaM2(type.outline) : type.length * type.width / 1e6
+export const machineAreaM2 = (type: ObjectType): number => type.footprint ? footprintAreaM2(type.footprint) : type.outline ? areaM2(type.outline) : type.length * type.width / 1e6
 const cross = (a: Point, b: Point, c: Point): number => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
 export function segmentsCross(a: Point, b: Point, c: Point, d: Point): boolean {
   return cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0
@@ -45,6 +46,13 @@ export function itemOutline(item: Item, type: ObjectType, space = false): Point[
   const local = !space && type.outline?.length ? type.outline : [{ x: -left, y: -back }, { x: type.length + right, y: -back }, { x: type.length + right, y: type.width + front }, { x: -left, y: type.width + front }]
   return local
     .map(p => ({ x: item.x + p.x * c - p.y * s, y: item.y + p.x * s + p.y * c }))
+}
+export const ringFootprint = (outer: Point[]): Footprint => [{ outer, holes: [] }]
+export function itemFootprint(item: Item, type: ObjectType): Footprint {
+  return type.footprint ? transformFootprint(type.footprint, item) : ringFootprint(itemOutline(item, type))
+}
+export function itemWithinFloor(item: Item, type: ObjectType, boundary: Point[]): boolean {
+  return type.footprint ? footprintWithin(itemFootprint(item, type), ringFootprint(boundary)) : footprintInside(itemOutline(item, type), boundary)
 }
 export function polygonsOverlap(a: Point[], b: Point[]): boolean {
   const first = convexPieces(a), second = convexPieces(b)

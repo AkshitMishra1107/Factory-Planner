@@ -1,4 +1,4 @@
-Factory Planner includes the unmodified occt-import-js 0.0.23 JavaScript and
+LayoutLab includes the unmodified occt-import-js 0.0.23 JavaScript and
 WebAssembly runtime, loaded as separate local resources for STEP import.
 
 occt-import-js is licensed under LGPL-2.1. Its corresponding source is available

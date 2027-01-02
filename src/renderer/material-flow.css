@@ -1,0 +1,43 @@
+.drawing-tools { min-width:0; overflow-x:auto; scrollbar-width:none }
+.drawing-tools .tool-button { flex-shrink:0; white-space:nowrap }
+.flow-tool { color:var(--blue); font-weight:600 }
+.flow-tool>span { white-space:nowrap }
+.legend-flow b { color:var(--blue); font-size:14px; line-height:10px }
+.machine-quick-details { position:fixed; z-index:90; box-sizing:border-box; width:244px; max-width:calc(100vw - 16px); padding:12px; background:var(--paper); color:var(--ink); border:1px solid var(--rule); border-radius:8px; box-shadow:0 7px 28px #14274823; overflow-wrap:anywhere }
+.machine-quick-details>strong { display:block; margin-bottom:4px; font-size:14px; line-height:1.35 }
+.machine-quick-details p { font-size:12px; line-height:1.45; color:var(--muted) }
+.machine-quick-details dl { margin:9px 0 0; padding:8px 0 0; border-top:1px solid var(--rule); display:grid; gap:5px; font-size:11px }
+.machine-quick-details dl div { display:flex; justify-content:space-between; gap:8px }
+.machine-quick-details dt { color:var(--muted) }
+.machine-quick-details dd { margin:0; text-align:right; font-weight:600; font-variant-numeric:tabular-nums }
+.machine-quick-details .quick-detail-note { margin-top:8px }
+.flow-editor { display:grid; gap:22px; padding:22px 25px }
+.flow-form { display:grid; gap:14px; padding:15px; border:1px solid var(--rule); border-radius:8px; background:var(--subtle) }
+.flow-endpoints { display:grid; grid-template-columns:minmax(0,1fr) 20px minmax(0,1fr); align-items:end; gap:12px }
+.flow-endpoints>svg { margin-bottom:12px; color:var(--blue) }
+.flow-editor .field>span { font-size:13px; font-weight:500 }
+.flow-editor .field>select,.flow-editor .field>input { min-height:44px; font-size:14px }
+.flow-editor .outline-button,.flow-editor .primary-button { min-height:40px; font-size:12px }
+.flow-form-actions { display:flex; align-items:center; gap:10px; justify-content:space-between; flex-wrap:wrap }
+.flow-form-actions>div { display:flex; gap:8px }
+.flow-editor section>h3 { display:flex; align-items:center; gap:8px; font-size:15px; margin-bottom:10px }
+.flow-editor section>h3 span { color:var(--muted); background:var(--subtle); border:1px solid var(--rule); border-radius:6px; padding:2px 6px; font-size:11px }
+.flow-empty { display:flex; align-items:center; gap:9px; padding:16px 12px; font-size:13px; color:var(--muted); border:1px dashed var(--rule); border-radius:8px }
+.flow-list { display:grid; gap:8px; margin:0; padding:0; list-style:none }
+.flow-list li { display:flex; align-items:center; gap:6px; border:1px solid var(--rule); border-radius:7px; padding:7px 8px 7px 12px }
+.flow-link-info { flex:1; min-width:0; overflow-wrap:anywhere }
+.flow-link-info strong { display:block; font-size:13px; line-height:1.3 }
+.flow-link-info strong svg { vertical-align:middle; color:var(--blue) }
+.flow-link-info small { display:block; margin-top:4px; color:var(--muted); font-size:11px }
+.flow-list .icon-button { min-width:36px; height:40px }
+.floor-import-form .modal-footer .primary-button { min-height:44px }
+.floor-import-form .cad-dropzone span { min-width:0; overflow-wrap:anywhere }
+.cad-reference-switch { display:flex; align-items:center; gap:5px; position:absolute; top:14px; right:14px; padding:8px 10px; background:var(--paper); color:var(--muted); border:1px solid var(--rule); border-radius:6px; min-height:34px; z-index:3; font-size:11px }
+.cad-reference-switch input { accent-color:var(--blue) }
+@media(max-width:680px){
+  .flow-editor { padding:16px; gap:15px }
+  .flow-endpoints { gap:6px; grid-template-columns:minmax(0,1fr) 17px minmax(0,1fr) }
+  .flow-list li { gap:4px; padding-left:8px }
+  .flow-list .outline-button { padding:6px 8px }
+  .cad-reference-switch { top:40px; right:9px }
+}

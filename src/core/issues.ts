@@ -1,5 +1,6 @@
 import type { Floor, Item, ObjectType, Point } from './model'
-import { footprintInside, itemOutline, polygonsOverlap } from './geometry'
+import { itemFootprint, itemOutline, itemWithinFloor, polygonsOverlap, ringFootprint } from './geometry'
+import { footprintsOverlap, type Footprint } from './footprint'
 export type Issue = { id: string; kind: 'overlap' | 'outside' | 'clearance'; items: string[]; message: string }
 type Bounds = { minX: number; maxX: number; minY: number; maxY: number }
 type Entry = { kind: 'shape' | 'obstacle'; index: number; bounds: Bounds }
@@ -30,8 +31,12 @@ function candidatePairs(entries: Entry[], visit: (a: Entry, b: Entry) => void): 
 
 export function findIssues(items: Item[], types: ObjectType[], floor: Floor): Issue[] {
   const issues: Issue[] = [], cards = new Map(types.map(t => [t.id, t]))
-  const shapes = items.filter(i => i.status !== 'removing' && cards.has(i.typeId)).map(item => ({ item, outline: itemOutline(item, cards.get(item.typeId)!), space: itemOutline(item, cards.get(item.typeId)!, true) }))
-  const obstacles: { id: string; name: string; outline: {x:number;y:number}[] }[] = floor.columns.map(column=>{
+  const shapes = items.filter(i => i.status !== 'removing' && cards.has(i.typeId)).map(item => {
+    const type=cards.get(item.typeId)!
+    return { item,type,outline:itemOutline(item,type),space:itemOutline(item,type,true),projected:type.footprint?itemFootprint(item,type):undefined }
+  })
+  const overlaps=(a:Point[],b:Point[],projectedA?:Footprint,projectedB?:Footprint)=>projectedA||projectedB ? footprintsOverlap(projectedA??ringFootprint(a),projectedB??ringFootprint(b)) : polygonsOverlap(a,b)
+  const obstacles: { id: string; name: string; outline: {x:number;y:number}[] }[] = floor.columns.filter(column=>column.width>0&&column.depth>0).map(column=>{
     const angle=column.angle*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle)
     const points=column.shape==='round'?Array.from({length:24},(_,i)=>({x:column.width/2+Math.cos(i*Math.PI/12)*column.width/2,y:column.depth/2+Math.sin(i*Math.PI/12)*column.depth/2})):[{x:0,y:0},{x:column.width,y:0},{x:column.width,y:column.depth},{x:0,y:column.depth}]
     return {id:column.id,name:'a structural column',outline:points.map(p=>({x:column.x+p.x*c-p.y*s,y:column.y+p.x*s+p.y*c}))}
@@ -63,15 +68,16 @@ export function findIssues(items: Item[], types: ObjectType[], floor: Floor): Is
   // Retain input ordering so the issue list does not jump as the sweep order changes.
   for (let i = 0; i < shapes.length; i++) {
     const a = shapes[i]
-    if (!footprintInside(a.outline, floor.corners)) issues.push({ id: `outside-${a.item.id}`, kind: 'outside', items: [a.item.id], message: `${a.item.label} is outside the building.` })
+    if (!itemWithinFloor(a.item,a.type,floor.corners)) issues.push({ id: `outside-${a.item.id}`, kind: 'outside', items: [a.item.id], message: `${a.item.label} is outside the building.` })
     for (const j of nearbyShapes[i].sort((a, b) => a - b)) {
-      const b = shapes[j], overlap = polygonsOverlap(a.outline, b.outline)
-      if (overlap || polygonsOverlap(a.space, b.outline) || polygonsOverlap(b.space, a.outline)) issues.push({ id: `${a.item.id}-${b.item.id}`, kind: overlap ? 'overlap' : 'clearance', items: [a.item.id, b.item.id], message: overlap ? `${a.item.label} overlaps ${b.item.label}.` : `${a.item.label} and ${b.item.label} share working space.` })
+      const b = shapes[j], overlap = overlaps(a.outline,b.outline,a.projected,b.projected)
+      const intrusion=!overlap&&((a.projected&&Object.values(a.type.space).every(v=>v===0) ? false : overlaps(a.space,b.outline,undefined,b.projected)) || (b.projected&&Object.values(b.type.space).every(v=>v===0) ? false : overlaps(b.space,a.outline,undefined,a.projected)))
+      if (overlap || intrusion) issues.push({ id: `${a.item.id}-${b.item.id}`, kind: overlap ? 'overlap' : 'clearance', items: [a.item.id, b.item.id], message: overlap ? `${a.item.label} overlaps ${b.item.label}.` : `${a.item.label} and ${b.item.label} share working space.` })
     }
   }
   for (let i = 0; i < shapes.length; i++) for (const j of nearbyObstacles[i].sort((a, b) => a - b)) {
     const shape = shapes[i], obstacle = obstacles[j]
-    if (polygonsOverlap(shape.outline, obstacle.outline)) issues.push({ id: `${shape.item.id}-${obstacle.id}`, kind: 'overlap', items: [shape.item.id], message: `${shape.item.label} overlaps ${obstacle.name}.` })
+    if (overlaps(shape.outline,obstacle.outline,shape.projected)) issues.push({ id: `${shape.item.id}-${obstacle.id}`, kind: 'overlap', items: [shape.item.id], message: `${shape.item.label} overlaps ${obstacle.name}.` })
   }
   return issues
 }

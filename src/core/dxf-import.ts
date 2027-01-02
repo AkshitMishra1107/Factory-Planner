@@ -143,12 +143,12 @@ function readUnits(header: Tag[], override?: DxfUnit): { unit: DxfUnit; unitSour
   if (!unit) fail('units-required', 'The DXF is unitless or uses unsupported INSUNITS. Choose source units explicitly: mm, cm, m, in or ft. No size has been assumed.')
   return { unit, unitSource: 'header', factor: DXF_UNITS.find(entry => entry.value === unit)!.millimetres }
 }
-function readEntities(tags: Tag[]): Entity[] {
+function readEntities(tags: Tag[], maxEntities = LIMITS.entities): Entity[] {
   const entities: Entity[] = []
   for (const tag of tags) {
     if (tag.code === 0) {
       if (!tag.value || !/^[A-Z0-9_]+$/.test(tag.value)) fail('invalid-dxf', `Invalid DXF entity name at line ${tag.line}.`)
-      if (entities.length >= LIMITS.entities) fail('limit-exceeded', `A footprint DXF may contain at most ${LIMITS.entities} entities.`)
+      if (entities.length >= maxEntities) fail('limit-exceeded', `This DXF may contain at most ${maxEntities.toLocaleString()} entities.`)
       entities.push({ type: tag.value, tags: [] })
     } else {
       if (!entities.length) fail('invalid-dxf', 'The ENTITIES section starts without an entity name.')
@@ -225,3 +225,6 @@ function layerOf(entity: Entity): string {
   if (tags.length > 1) fail('invalid-dxf', 'A DXF entity declares more than one layer.')
   return tags[0]?.value || '0'
 }
+
+/** Shared bounded ASCII reader. Floor import applies its own supported-entity policy. */
+export const dxfReader = { readTags, readSections, readUnits, readEntities, checkPlanar, checkSpace, integer, numeric, requiredNumber, optionalNumber, rejectWidth, rejectBulges, layerOf }

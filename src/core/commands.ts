@@ -1,6 +1,7 @@
 import { produce } from 'immer'
-import type { Area, Floor, Item, Note, ObjectType, Path, Project } from './model'
-import { distance, footprintInside, isSimplePolygon, itemOutline } from './geometry'
+import type { Area, Floor, Item, Layout, MaterialLink, Note, ObjectType, Path, Project } from './model'
+import { distance, footprintInside, isSimplePolygon, itemWithinFloor, pointInPolygon } from './geometry'
+import { validateFootprint } from './footprint'
 export type Command =
   | { type: 'add-item'; floorId: string; item: Item }
   | { type: 'update-item'; floorId: string; id: string; patch: Partial<Item> }
@@ -12,6 +13,8 @@ export type Command =
   | { type: 'duplicate-option'; id: string; name: string }
   | { type: 'activate-option'; id: string }
   | { type: 'add-area'; floorId: string; area: Area }
+  | { type: 'put-flow'; floorId: string; link: MaterialLink }
+  | { type: 'remove-flow'; floorId: string; id: string }
   | { type: 'add-path'; floorId: string; path: Path }
   | { type: 'add-note'; floorId: string; note: Note }
   | { type: 'revision'; note: string; date: string }
@@ -37,7 +40,11 @@ export function applyCommand(project: Project, command: Command): Project {
       case 'remove-item': {
         const item = layout?.items.find(i => i.id === command.id)
         if (item?.locked) throw new Error('Unlock this machine before removing it.')
-        if (layout) layout.items = layout.items.filter(i => i.id !== command.id); break
+        if (layout) {
+          layout.items = layout.items.filter(i => i.id !== command.id)
+          if (layout.flows) layout.flows = layout.flows.filter(link => ![link.from,link.to].some(end => end.kind==='item'&&end.id===command.id))
+        }
+        break
       }
       case 'set-floor': {
         const current = project.buildings.flatMap(b => b.floors).find(f => f.id === command.floor.id)
@@ -45,7 +52,7 @@ export function applyCommand(project: Project, command: Command): Project {
         validateFloor(command.floor)
         for (const option of project.options) for (const item of option.layouts[command.floor.id]?.items ?? []) {
           const type = project.types.find(t => t.id === item.typeId)
-          if (!type || !footprintInside(itemOutline(item, type), command.floor.corners)) throw new Error(`${item.label} would be outside the building in ${option.name}. Move it before changing the outline.`)
+          if (!type || !itemWithinFloor(item, type, command.floor.corners)) throw new Error(`${item.label} would be outside the building in ${option.name}. Move it before changing the outline.`)
           if (item.anchors.length) throw new Error('This build cannot recalculate anchored machines. Remove the anchors before changing the building.')
         }
         for (const b of draft.buildings) {
@@ -62,7 +69,7 @@ export function applyCommand(project: Project, command: Command): Project {
       case 'put-type': {
         validateType(command.object)
         for (const option of project.options) for (const building of project.buildings) for (const floor of building.floors) {
-          for (const item of option.layouts[floor.id]?.items ?? []) if (item.typeId === command.object.id && !footprintInside(itemOutline(item, command.object), floor.corners)) throw new Error(`The new size would put ${item.label} outside the building. Move it before changing the card.`)
+          for (const item of option.layouts[floor.id]?.items ?? []) if (item.typeId === command.object.id && !itemWithinFloor(item, command.object, floor.corners)) throw new Error(`The new size would put ${item.label} outside the building. Move it before changing the card.`)
         }
         const i = draft.types.findIndex(t => t.id === command.object.id)
         if (i < 0) draft.types.push(command.object); else draft.types[i] = command.object
@@ -83,7 +90,22 @@ export function applyCommand(project: Project, command: Command): Project {
         if (!isSimplePolygon(command.area.outline)) throw new Error('Draw an area without crossing its edges.')
         if (!command.area.name.trim()) throw new Error('Enter a name for this area.')
         if (layout.areas.some(a => a.id === command.area.id)) throw new Error('This area is already on the plan.')
+        const floor = project.buildings.flatMap(b=>b.floors).find(f=>f.id===command.floorId)
+        if (!floor||!footprintInside(command.area.outline,floor.corners)) throw new Error('Draw the marked area entirely inside the building.')
         layout.areas.push(command.area); break
+      }
+      case 'put-flow': {
+        if (!layout) throw new Error('Choose a floor first.')
+        const floor=project.buildings.flatMap(b=>b.floors).find(f=>f.id===command.floorId)
+        validateMaterialLink(command.link,layout,floor)
+        const links=layout.flows??(layout.flows=[])
+        const index=links.findIndex(link=>link.id===command.link.id)
+        if (index===-1) links.push(command.link); else links[index]=command.link
+        break
+      }
+      case 'remove-flow': {
+        if(layout?.flows) layout.flows=layout.flows.filter(link=>link.id!==command.id)
+        break
       }
       case 'add-path': {
         if (!layout) throw new Error('Choose a floor first.')
@@ -105,14 +127,25 @@ function validatePlacement(project: Project, floorId: string, item: Item): void 
   const floor = project.buildings.flatMap(b => b.floors).find(f => f.id === floorId)
   const type = project.types.find(t => t.id === item.typeId)
   if (!floor || !type) throw new Error('The floor or machine card is missing.')
-  validateType(type)
   if (item.label.length > 200) throw new Error('Machine labels must be 200 characters or fewer.')
   if (![item.x,item.y,item.angle,item.z].every(Number.isFinite)) throw new Error('Enter valid machine coordinates.')
-  if (!footprintInside(itemOutline(item, type), floor.corners)) throw new Error('Keep the machine inside the building.')
+  if (!itemWithinFloor(item, type, floor.corners)) throw new Error('Keep the machine inside the building.')
+}
+export function validateMaterialLink(link: MaterialLink, layout: Layout, floor?: Floor): void {
+  const exists = (endpoint: MaterialLink['from']) => endpoint.kind==='item' ? layout.items.some(item=>item.id===endpoint.id) : layout.areas.some(area=>area.id===endpoint.id)
+  const same = (a:MaterialLink['from'],b:MaterialLink['from']) => a.id===b.id&&a.kind===b.kind
+  if(!link.id||same(link.from,link.to)||!exists(link.from)||!exists(link.to)) throw new Error('Connect two different machines or marked areas on this floor.')
+  if(link.label!==undefined&&link.label.length>120) throw new Error('Use a material label of 120 characters or fewer.')
+  if((link.via?.length??0)>20 || link.via?.some(p=>![p.x,p.y].every(Number.isFinite)||Math.abs(p.x)>10_000_000||Math.abs(p.y)>10_000_000||(floor&&!pointInPolygon(p,floor.corners)))) throw new Error('Use at most 20 route bends inside the building.')
+  if(layout.flows?.some(other=>other.id!==link.id&&same(other.from,link.from)&&same(other.to,link.to))) throw new Error('Those stations already have a connection in this direction.')
 }
 export function validateType(type: ObjectType): void {
   if (type.outline && (type.outline.length > 1000 || !isSimplePolygon(type.outline) || type.outline.some(point => point.x < 0 || point.x > type.length || point.y < 0 || point.y > type.width))) throw new Error('The machine footprint must be a simple outline within its length and width.')
   const mesh = type.cadMesh
+  if(type.footprint){
+    validateFootprint(type.footprint)
+    if(type.footprint.some(polygon=>[polygon.outer,...polygon.holes].some(ring=>ring.some(point=>point.x < -0.01 || point.y < -0.01 || point.x > type.length + 0.01 || point.y > type.width + 0.01)))) throw new Error('The projected footprint is outside its declared dimensions.')
+  }
   if (mesh) {
     const { vertices, indices } = mesh
     const sizes = [type.length, type.height ?? 0, type.width]
