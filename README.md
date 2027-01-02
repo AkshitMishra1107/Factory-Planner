@@ -1,4 +1,4 @@
-# Factory Planner
+# LayoutLab
 
 An offline Windows application for turning tape measurements into factory maps, placing machines at real sizes, and preparing drawings for the floor team.
 
@@ -6,7 +6,7 @@ An offline Windows application for turning tape measurements into factory maps, 
 
 [Open the browser preview](https://akshitmishra1107.github.io/Factory-Planner/) · [User guide](docs/USER-GUIDE.md) · [Deployment notes](docs/DEPLOYMENT.md)
 
-![Factory Planner workspace](docs/editor-preview.png)
+![LayoutLab workspace](docs/editor-preview.png)
 
 ## Development
 

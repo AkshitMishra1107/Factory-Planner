@@ -74,7 +74,9 @@ The release still needs full site ties, the complete drawing set, clean-machine 
 - Machine/column/internal-wall overlaps and working-space warnings. A conservative broad phase agrees with exhaustive results across 160 seeded randomized layouts.
 - English scaled PDF map, measuring and marking sheets; physical PDF-coordinate checkbars; CSV, PNG, and millimetre DXF.
 - Read-only 3D orbit and eye-level walking views, size-scaled equipment models, keyboard controls and a 2D fallback.
-- Local CAD import for a single closed straight DXF footprint, static uncompressed GLB, and STEP. DXF outlines retain concavities and are extruded with the entered height. GLB and STEP use a rectangular plan envelope and retain their tessellated geometry for 3D.
+- Local CAD import for a single closed straight machine DXF footprint, static uncompressed GLB, and STEP. DXF outlines retain concavities and are extruded with the entered height. GLB and STEP use projected mesh footprints, including holes and separate regions.
+- Existing ASCII DXF floor plans can open as editable walls from an explicit inside boundary. Supported secondary linework is preserved as a toggleable reference and on its own DXF export layer.
+- Material links follow placed machines and named areas. Plan and 3D arrows, PDF flow schedules, and DXF layers accompany the production-line example.
 
 ## Performance evidence
 

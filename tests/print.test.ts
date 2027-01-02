@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PDFArray, PDFDocument, PDFRawStream, decodePDFRawStream } from 'pdf-lib'
-import { createProject, sampleProject } from '../data/sample'
+import { createProject, productionLineProject, sampleProject } from '../data/sample'
 import { exportCsv, exportDrawing, exportDxf, markingPosition, MM_TO_PT } from '../src/print/exports'
 
 async function streams(bytes: Uint8Array): Promise<{doc: PDFDocument; contents: string}> {
@@ -49,6 +49,18 @@ describe('drawing export',()=>{
   })
 })
 describe('table and CAD exports',()=>{
+  it('exports a CAD hole and the production flow on separate layers without flattening the outline',async()=>{
+    const project=productionLineProject(),layout=project.options[0].layouts.ground,mixer=layout.items[0]
+    const card=project.types.find(type=>type.id===mixer.typeId)!
+    const frame=(x:number,y:number,w:number,h:number)=>[{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}]
+    card.footprint=[{outer:frame(0,0,card.length,card.width),holes:[frame(250,200,500,400)]}]
+    const dxf=exportDxf(project,'ground')
+    expect(dxf).toContain(`10\r\n${mixer.x+250}\r\n20\r\n${mixer.y+200}`)
+    const entities=dxf.split('0\r\nLWPOLYLINE\r\n').slice(1)
+    expect(entities.some(entity=>entity.startsWith('100\r\nAcDbEntity\r\n8\r\nMATERIAL_FLOW\r\n'))).toBe(true)
+    expect(entities.some(entity=>entity.startsWith('100\r\nAcDbEntity\r\n8\r\nFLOOR_MARKINGS\r\n'))).toBe(true)
+    expect((await streams(await exportDrawing(project,'ground','map','A3','fit'))).doc.getPageCount()).toBe(3)
+  })
   it('quotes CSV cells and neutralizes formulas without changing numeric dimensions',()=>{
     const project=sampleProject(),item=project.options[0].layouts.ground.items[0]
     item.label='=HYPERLINK("https://example.com")\nMachine';project.types[0].name='  +SUM(1,2)'

@@ -1,5 +1,6 @@
 import { describe,expect,it,vi } from 'vitest'
 import { importCadModel } from '../src/renderer/cad-model'
+import { footprintAreaMm2 } from '../src/core/footprint'
 
 function fixture(options: { document?: Record<string,unknown>; indices?: number[]; positions?: number[]; name?: string } = {}): File {
   const positions=options.positions??[0,0,0,2,0,0,0,1,3],indices=options.indices??[0,1,2]
@@ -18,11 +19,19 @@ describe('self-contained machine GLB import',()=>{
     const model=await importCadModel(fixture())
     expect(model.length).toBe(2000);expect(model.width).toBe(3000);expect(model.height).toBe(1000)
     expect(model.mesh.vertices).toEqual([0,0,0,2000,0,0,0,1000,3000]);expect(model.mesh.indices).toEqual([0,1,2])
+    expect(model.footprint[0].outer).toHaveLength(3);expect(footprintAreaMm2(model.footprint)).toBe(3_000_000)
   })
   it('preserves reflected and scaled nodes and reverses triangle winding',async()=>{
     const model=await importCadModel(fixture({document:{nodes:[{mesh:0,scale:[-2,3,1]}]}}))
     expect(model.length).toBe(4000);expect(model.height).toBe(3000);expect(model.mesh.indices).toEqual([0,2,1])
     expect(Math.min(...model.mesh.vertices.filter((_,i)=>i%3===0))).toBe(0)
+  })
+  it('returns a through-hole and disconnected island from real GLB triangle geometry',async()=>{
+    const rectangles=[[0,0,4,1],[0,3,4,1],[0,1,1,2],[3,1,1,2],[6,0,1,1]],positions:number[]=[],indices:number[]=[]
+    for(const [x,z,w,d] of rectangles){const n=positions.length/3;positions.push(x,0,z,x+w,1,z,x+w,1,z+d,x,0,z+d);indices.push(n,n+1,n+2,n,n+2,n+3)}
+    const model=await importCadModel(fixture({positions,indices}))
+    expect(model.footprint).toHaveLength(2);expect(model.footprint.reduce((sum,region)=>sum+region.holes.length,0)).toBe(1)
+    expect(footprintAreaMm2(model.footprint)).toBe(13_000_000)
   })
   it('keeps fractional converted vertices inside the rounded whole-mm card',async()=>{
     const model=await importCadModel(fixture({positions:[0,0,0,2.0004,0,0,0,1.0004,3.0004]}))

@@ -100,4 +100,13 @@ test('a GLB imported through the machine card retains scale and mesh in a saved 
   const project=JSON.parse(strFromU8(unzipSync(archive)['project.json']))
   const type=project.types.find((card:{name:string})=>card.name==='Vendor fixture')
   expect(type.cadMesh).toEqual({vertices:[0,0,0,2000,0,0,0,1000,3000],indices:[0,1,2]})
+  expect(type.footprint).toEqual([{outer:[{x:0,y:0},{x:2000,y:0},{x:0,y:3000}],holes:[]}])
+  const item=project.options[0].layouts.ground.items.find((entry:{typeId:string})=>entry.typeId===type.id)
+  const box=(await page.locator('[data-testid="map-canvas"] canvas').boundingBox())!
+  const k=Math.min((box.width-160)/24460,(box.height-170)/16460)
+  const x=box.x+(box.width-24000*k)/2+item.x*k,y=box.y+(box.height-16000*k)/2+item.y*k
+  await page.mouse.move(x+300*k,y+450*k)
+  await expect(page.getByRole('tooltip')).toContainText('Vendor fixture 01')
+  await page.mouse.move(x+1700*k,y+2500*k)
+  await expect(page.getByRole('tooltip')).not.toBeVisible()
 })

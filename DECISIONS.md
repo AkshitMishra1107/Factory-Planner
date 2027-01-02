@@ -1,6 +1,6 @@
 # Build decisions
 
-- The project name is **Factory Planner** until the owner chooses a name. GitHub uses `Factory-Planner`, since repository names cannot contain spaces.
+- The app is named **LayoutLab**. The GitHub repository retains its original `Factory-Planner` name.
 - The supplied specification is the source of truth. All 46 requirements are tracked in PROGRESS.md. This initial implementation is a development build, not the completed release.
 - Millimetres are the storage unit. Mixed-unit values are rounded only at the input boundary; the solver uses floating-point calculations and rounds its final coordinates.
 - Implement the measurement solver and golden tests before the interface. Keep core independent of React and Electron.
@@ -9,4 +9,6 @@
 - Use UI Component Catalogs as interaction reference. Custom controls are appropriate for the measurement editor; avoid importing unrelated registry dependencies.
 - Create meaningful commits at working milestones and push to the default branch. No empty commits or fabricated history.
 - No legal compliance judgments, scores, telemetry, accounts, or AI features.
-- The owner requested an eye-level walk-through after the initial brief. The editor uses category models scaled to entered dimensions and local CAD geometry when supplied. 3D imports use their rectangular plan envelope. A closed straight DXF contour provides a precise plan outline at millimetre resolution.
+- The editor uses category models scaled to entered dimensions and local CAD geometry when supplied. 3D imports project their tessellated triangles onto the plan, preserving holes and disconnected regions. The separate working-space envelope is still rectangular.
+- Floor DXF import uses a user-selected inside boundary. Other supported linework is stored as a reference rather than inferred as doors, walls, columns, or equipment.
+- Material links store station and area IDs. Plan arrows and exports resolve those IDs against current geometry, and `.factory` version 2 protects the new data from older builds that would otherwise drop it.

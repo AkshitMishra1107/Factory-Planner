@@ -10,7 +10,7 @@ async function start(page: Page) {
   await expect(page.getByRole('heading', { name: 'Object library', exact: true })).toBeVisible()
 }
 async function newProject(page: Page, name: string) {
-  await page.getByRole('button', { name: 'Factory Planner, new or open project', exact: true }).click()
+  await page.getByRole('button', { name: 'LayoutLab, new or open project', exact: true }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('textbox', { name: 'Factory name', exact: true }).fill(name)
   await dialog.getByRole('button', { name: 'Create project', exact: true }).click()
@@ -233,7 +233,7 @@ test('rejected coordinates reset to the actual machine position and remain undoa
 
 test('a small new factory has valid geometry and saves a readable project', async ({ page }) => {
   await start(page)
-  await page.getByRole('button', { name: 'Factory Planner, new or open project', exact: true }).click()
+  await page.getByRole('button', { name: 'LayoutLab, new or open project', exact: true }).click()
   const dialog=page.getByRole('dialog')
   await dialog.getByRole('textbox', { name: 'Factory name', exact: true }).fill('Small workshop')
   await dialog.getByRole('textbox', { name: 'Inside length', exact: true }).fill('5m')

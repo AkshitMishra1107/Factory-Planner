@@ -66,9 +66,25 @@ const { unzipSync, strFromU8 } = require('fflate');
     assert.equal(await machineDialog.getByRole('textbox',{name:'Length',exact:true}).inputValue(),'1000');
     assert.equal(await machineDialog.getByRole('textbox',{name:'Height (optional)',exact:true}).inputValue(),'1000');
     await machineDialog.getByRole('button',{name:'Close dialog',exact:true}).click();
+    const previousProject=await fs.readFile(filePath);
+    const importedPath=path.join(runPath,'imported-floor.factory');
+    const floorDxf=[0,'SECTION',2,'HEADER',9,'$INSUNITS',70,4,0,'ENDSEC',0,'SECTION',2,'ENTITIES',0,'LWPOLYLINE',8,'WALLS',90,4,70,1,10,0,20,0,10,9000,20,0,10,9000,20,6000,10,0,20,6000,0,'ENDSEC',0,'EOF'].join('\n')+'\n';
+    await page.getByRole('button',{name:'LayoutLab, new or open project',exact:true}).click();
+    await page.getByRole('button',{name:'Import floor plan',exact:true}).click();
+    const floorDialog=page.getByRole('dialog',{name:'Import floor plan',exact:true});
+    await floorDialog.getByLabel('Floor plan file',{exact:true}).setInputFiles({name:'Imported floor.dxf',mimeType:'application/dxf',buffer:Buffer.from(floorDxf)});
+    await floorDialog.getByRole('button',{name:'Open imported plan',exact:true}).click();
+    await page.getByRole('button',{name:'Imported floor',exact:true}).waitFor();
+    await app.evaluate(({dialog},target)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:target})},importedPath);
+    await page.getByRole('button',{name:'Save project',exact:true}).click();
+    await page.getByRole('status').filter({hasText:'Project saved.'}).waitFor();
+    const importedProject=JSON.parse(strFromU8(unzipSync(await fs.readFile(importedPath))['project.json']));
+    assert.equal(importedProject.name,'Imported floor');
+    assert.equal(importedProject.buildings[0].floors[0].walls.length,4);
+    assert.deepEqual(await fs.readFile(filePath),previousProject);
     assert.deepEqual(errors,[]);
     await page.screenshot({path:'test-results/desktop-native.png'});
-    console.log('Desktop smoke passed: sandbox, isolated bridge, native save/open, atomic backup, offline STEP import, clean renderer.');
+    console.log('Desktop smoke passed: sandbox, isolated bridge, native save/open, atomic backup, offline STEP and DXF import, separate imported project save, clean renderer.');
   } catch(error) {
     try{const page=await app.firstWindow();await page.screenshot({path:'test-results/desktop-failure.png'});console.error(await page.locator('body').innerText())}catch{}
     throw error;
