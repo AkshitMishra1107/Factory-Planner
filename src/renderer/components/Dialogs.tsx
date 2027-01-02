@@ -15,7 +15,6 @@ import { DXF_UNITS, parseDxfFootprint, type DxfUnit } from '../../core/dxf-impor
 import type { SolveResult } from '../../core/solver'
 import { download, openProject } from '../files'
 import { mapStage } from './MapCanvas'
-import { exportCsv, exportDxf, exportDrawing } from '../../print/exports'
 
 function Modal({ title,description,children,wide=false,className='' }: {title:string;description?:string;children:ReactNode;wide?:boolean;className?:string}) {
   const ref=useRef<HTMLDialogElement>(null)
@@ -188,12 +187,14 @@ function ExportDialog() {
     e.preventDefault();setBusy(true);setError('')
     try{
       const name=s.project.name.replace(/[^a-zA-Z0-9 -]/g,'').trim()||'factory-plan'
-      if(['map','measuring','marking'].includes(format))download(await exportDrawing(s.project,s.floorId,format as 'map'|'measuring'|'marking',paper,scale),`${name}-${format}.pdf`,'application/pdf')
-      else if(format==='csv')download(exportCsv(s.project,s.floorId),`${name}-machines.csv`,'text/csv;charset=utf-8')
-      else if(format==='dxf')download(exportDxf(s.project,s.floorId),`${name}.dxf`,'application/dxf')
-      else if(format==='png'){
+      if(format==='png'){
         if(!mapStage)throw new Error('Return to the 2D plan before exporting a picture.')
         const data=mapStage.toDataURL({pixelRatio:2}),link=document.createElement('a');link.href=data;link.download=`${name}.png`;link.click()
+      }else{
+        const { exportCsv, exportDxf, exportDrawing } = await import('../../print/exports')
+        if(format==='csv')download(exportCsv(s.project,s.floorId),`${name}-machines.csv`,'text/csv;charset=utf-8')
+        else if(format==='dxf')download(exportDxf(s.project,s.floorId),`${name}.dxf`,'application/dxf')
+        else download(await exportDrawing(s.project,s.floorId,format as 'map'|'measuring'|'marking',paper,scale),`${name}-${format}.pdf`,'application/pdf')
       }
       s.notify('Export downloaded.');useEditor.setState({dialog:null})
     }catch(e){setError(e instanceof Error?e.message:'Could not export this drawing.')}finally{setBusy(false)}
